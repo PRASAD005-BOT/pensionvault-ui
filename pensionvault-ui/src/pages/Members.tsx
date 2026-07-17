@@ -1,0 +1,620 @@
+import React, { useEffect, useState } from 'react';
+import api, { formatINR, formatDate } from '../api';
+import { useAuth } from '../context';
+import { Member, Employer, FundAccount, MemberContribution, LedgerEntry, Claim } from '../types';
+
+const CloseIcon = (): JSX.Element => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+);
+
+interface StatusBadgeProps { s: string | number; }
+function StatusBadge({ s }: StatusBadgeProps): JSX.Element {
+  const names: Record<number, string> = { 0: 'Active', 1: 'Resigned', 2: 'Retired', 3: 'Deceased', 4: 'Transferred' };
+  const str = typeof s === 'number' ? names[s] : s;
+  const map: Record<string, string> = { Active: 'badge-green', Resigned: 'badge-red', Retired: 'badge-purple', Deceased: 'badge-gray', Transferred: 'badge-amber', Pending: 'badge-amber' };
+  return <span className={`badge ${map[str] || 'badge-gray'}`}>{str}</span>;
+}
+
+interface MemberForm {
+  memberId: string;
+  membershipNumber: string;
+  name: string;
+  email: string;
+  dateOfBirth: string;
+  gender: string;
+  nationalIdRef: string;
+  employerId: string;
+  joiningDate: string;
+  userId: string;
+  nomineeName: string;
+  nomineeRelation: string;
+  nomineeRelationOther: string;
+  nomineeBankAccount: string;
+}
+
+const NOMINEE_RELATIONS = ['Spouse', 'Child', 'Parent', 'Sibling', 'Other'];
+const NATIONAL_ID_PATTERN = /^(\d{12}|[A-Za-z]{5}\d{4}[A-Za-z])$/;
+
+const emptyForm: MemberForm = {
+  memberId: '', membershipNumber: '', name: '', email: '',
+  dateOfBirth: '', gender: 'Male', nationalIdRef: '', employerId: '',
+  joiningDate: '', userId: '', nomineeName: '', nomineeRelation: '', nomineeRelationOther: '', nomineeBankAccount: '',
+};
+
+export default function Members(): JSX.Element {
+  const { user } = useAuth();
+  const isAdminOrFundAdmin = user?.role === 'Admin' || user?.role === 'FundAdmin';
+
+  const [members, setMembers] = useState<any[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [search, setSearch] = useState<string>('');
+  const [showModal, setModal] = useState<boolean>(false);
+  const [modalMode, setModalMode] = useState<string>('create'); // create | edit | approve | self-enroll
+  const [employers, setEmp] = useState<Employer[]>([]);
+  const [saving, setSaving] = useState<boolean>(false);
+  const [error, setError] = useState<string>('');
+  const [detailMember, setDetail] = useState<any | null>(null);
+  const [detailTab, setDetailTab] = useState<string>('accounts');
+  const [fundAccounts, setFundAcc] = useState<FundAccount[]>([]);
+  const [memberContribs, setMemberContribs] = useState<MemberContribution[]>([]);
+  const [memberLedger, setMemberLedger] = useState<LedgerEntry[]>([]);
+  const [memberClaims, setMemberClaims] = useState<Claim[]>([]);
+  const [loadingDetail, setLoadDetail] = useState<boolean>(false);
+
+  const [form, setForm] = useState<MemberForm>(emptyForm);
+  const [employerReps, setEmployerReps] = useState<any[]>([]);
+  const [repsLoading, setRepsLoading] = useState<boolean>(false);
+
+  const getFallbackCode = (guid: string) => {
+    if (!guid) return '123456';
+    let sum = 0;
+    for (let i = 0; i < guid.length; i++) {
+      sum += guid.charCodeAt(i);
+    }
+    return String(100000 + (sum % 900000));
+  };
+
+  const getPortalCode = (emp: Employer | undefined) => {
+    if (!emp) return '—';
+    const contactDetails = (emp as any).contactDetails;
+    if (!contactDetails) return getFallbackCode(emp.employerId);
+    try {
+      const obj = JSON.parse(contactDetails || '{}');
+      return obj.portalJoinCode || getFallbackCode(emp.employerId);
+    } catch {
+      return getFallbackCode(emp.employerId);
+    }
+  };
+
+  useEffect(() => {
+    if (modalMode === 'create' && form.employerId) {
+      setRepsLoading(true);
+      api.get(`/api/users/employer-representatives/${form.employerId}`)
+        .then(res => setEmployerReps(res.data))
+        .catch(() => setEmployerReps([]))
+        .finally(() => setRepsLoading(false));
+    } else {
+      setEmployerReps([]);
+    }
+  }, [form.employerId, modalMode]);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const [m, e] = await Promise.all([
+        user?.role === 'Member' ? api.get('/api/members/me').then(r => ({ data: [r.data] })) : api.get('/api/members'),
+        user?.role === 'Employer' ? api.get('/api/employers/me') : api.get('/api/employers')
+      ]);
+      setMembers(m.data);
+      const emps = user?.role === 'Employer' ? [e.data] : e.data;
+      setEmp(emps);
+      if (user?.role === 'Employer' && emps.length > 0) setForm(f => ({ ...f, employerId: emps[0].employerId }));
+    } catch (err: any) {
+      setError('Failed to load. ' + (err.response?.data?.message || err.message));
+    } finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const filtered = members.filter(m =>
+    m.name?.toLowerCase().includes(search.toLowerCase()) ||
+    m.membershipNumber?.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault(); setError('');
+    if (form.nationalIdRef.trim() && !NATIONAL_ID_PATTERN.test(form.nationalIdRef.trim())) {
+      setError('Enter a valid 12-digit Aadhaar number or 10-character PAN (e.g. AAAPK1234C).');
+      return;
+    }
+    setSaving(true);
+    try {
+      const nomineeDetails = JSON.stringify({
+        name: form.nomineeName,
+        relation: form.nomineeRelation === 'Other' ? (form.nomineeRelationOther.trim() || 'Other') : form.nomineeRelation,
+        bankAccount: form.nomineeBankAccount,
+        percent: 100
+      });
+
+      if (modalMode === 'approve') {
+        await api.put(`/api/members/${form.memberId}/approve`, { membershipNumber: form.membershipNumber, employerId: form.employerId });
+      } else if (modalMode === 'edit') {
+        await api.put(`/api/members/${form.memberId}`, {
+          name: form.name, dateOfBirth: new Date(form.dateOfBirth).toISOString(),
+          gender: form.gender, nationalIdRef: form.nationalIdRef,
+          employerId: form.employerId, joiningDate: new Date(form.joiningDate).toISOString(),
+          nomineeDetails,
+          email: form.email
+        });
+      } else if (modalMode === 'self-enroll') {
+        await api.post('/api/members/self-enroll', {
+          name: form.name, dateOfBirth: new Date(form.dateOfBirth).toISOString(),
+          gender: form.gender, nationalIdRef: form.nationalIdRef,
+          employerId: form.employerId, joiningDate: new Date(form.joiningDate).toISOString(),
+          nomineeDetails
+        });
+      } else {
+        const targetUserId = form.userId || generateUUID();
+        await api.post('/api/members', {
+          userId: targetUserId,
+          membershipNumber: form.membershipNumber,
+          name: form.name,
+          dateOfBirth: new Date(form.dateOfBirth).toISOString(),
+          gender: form.gender,
+          nationalIdRef: form.nationalIdRef,
+          employerId: form.employerId,
+          joiningDate: new Date(form.joiningDate).toISOString(),
+          nomineeDetails,
+          email: form.email
+        });
+      }
+      setModal(false); setForm(emptyForm); load();
+    } catch (err: any) {
+      setError(err.response?.data?.error || err.response?.data?.message || err.message || 'Failed to process member.');
+    } finally { setSaving(false); }
+  };
+
+  const generateUUID = () => {
+    try {
+      if (window.crypto && window.crypto.randomUUID) {
+        return window.crypto.randomUUID();
+      }
+    } catch {}
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+      var r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    });
+  };
+
+  const openCreate = () => {
+    setModalMode('create');
+    setForm({ 
+      ...emptyForm, 
+      employerId: employers[0]?.employerId || '',
+      userId: generateUUID()
+    });
+    setModal(true);
+  };
+  const openSelfEnroll = () => { setModalMode('self-enroll'); setForm({ ...emptyForm, employerId: employers[0]?.employerId || '' }); setModal(true); };
+  const openEdit = (m: any) => {
+    setModalMode('edit');
+    let nomName = '';
+    let nomRel = '';
+    let nomRelOther = '';
+    let nomBank = '';
+    try {
+      const parsed = JSON.parse(m.nomineeDetails);
+      nomName = parsed.name || '';
+      nomBank = parsed.bankAccount || '';
+      const rawRelation = parsed.relation || '';
+      if (rawRelation && !NOMINEE_RELATIONS.includes(rawRelation)) {
+        nomRel = 'Other';
+        nomRelOther = rawRelation;
+      } else {
+        nomRel = rawRelation;
+      }
+    } catch {
+      nomName = m.nomineeDetails || '';
+    }
+    setForm({
+      memberId: m.memberId,
+      membershipNumber: m.membershipNumber || '',
+      name: m.name,
+      dateOfBirth: m.dateOfBirth?.split('T')[0] || '',
+      gender: m.gender || 'Male',
+      nationalIdRef: m.nationalIdRef || '',
+      employerId: m.employerId || '',
+      joiningDate: m.joiningDate?.split('T')[0] || '',
+      userId: m.userId || '',
+      email: m.email || '',
+      nomineeName: nomName,
+      nomineeRelation: nomRel,
+      nomineeRelationOther: nomRelOther,
+      nomineeBankAccount: nomBank
+    });
+    setModal(true);
+  };
+  const openApprove = (m: any) => {
+    setModalMode('approve');
+    setForm({
+      memberId: m.memberId,
+      membershipNumber: '',
+      name: m.name,
+      dateOfBirth: m.dateOfBirth?.split('T')[0] || '',
+      gender: m.gender || 'Male',
+      nationalIdRef: m.nationalIdRef || '',
+      employerId: m.employerId || '',
+      joiningDate: m.joiningDate?.split('T')[0] || '',
+      userId: m.userId || '',
+      email: m.email || '',
+      nomineeName: '',
+      nomineeRelation: '',
+      nomineeRelationOther: '',
+      nomineeBankAccount: ''
+    });
+    setModal(true);
+  };
+
+  const openDetail = async (m: any) => {
+    setDetail(m); setDetailTab('accounts'); setFundAcc([]); setMemberContribs([]); setMemberLedger([]); setMemberClaims([]); setLoadDetail(true);
+    try {
+      const [a, c, l, cl] = await Promise.allSettled([
+        api.get(`/api/members/${m.memberId}/fund-accounts`),
+        api.get(`/api/members/${m.memberId}/contributions`),
+        api.get(`/api/members/${m.memberId}/ledger`),
+        api.get(`/api/members/${m.memberId}/claims`)
+      ]);
+      if (a.status === 'fulfilled') setFundAcc(a.value.data);
+      if (c.status === 'fulfilled') setMemberContribs(c.value.data);
+      if (l.status === 'fulfilled') setMemberLedger(l.value.data);
+      if (cl.status === 'fulfilled') setMemberClaims(cl.value.data);
+    } catch {}
+    setLoadDetail(false);
+  };
+
+  const modalTitle = { create: 'Enroll New Member', edit: 'Edit Member', approve: 'Approve Member Profile', 'self-enroll': 'Self-Enroll Member' }[modalMode];
+
+  return (
+    <div className="page-body">
+      <div className="page-header">
+        <div className="page-header-left">
+          <div className="page-title">Members</div>
+          <div className="page-desc">{members.length} enrolled members</div>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {user?.role === 'Member' && (
+            <button className="btn btn-outline" onClick={openSelfEnroll}>Self Enroll</button>
+          )}
+          {(isAdminOrFundAdmin || user?.role === 'Employer') && (
+            <button className="btn btn-primary" onClick={openCreate}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Enroll Member
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="table-card">
+        <div className="table-header">
+          <span className="table-title">All Members</span>
+          <div className="topbar-search" style={{ height: 30 }}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-muted)' }}><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input placeholder="Search name or number…" value={search} onChange={e => setSearch(e.target.value)} style={{ width: 180 }} />
+          </div>
+        </div>
+        {loading ? <div style={{ padding: 40 }}><div className="spinner" /></div> : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Membership No</th><th>Name</th><th>Employer</th>
+                  <th>Joining Date</th><th>Status</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 ? (
+                  <tr><td colSpan={6} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No members found</td></tr>
+                ) : filtered.map(m => {
+                  const isPending = m.membershipNumber?.startsWith('PENDING');
+                  return (
+                    <tr key={m.memberId}>
+                      <td className="mono" style={{ color: isPending ? 'var(--alert)' : '' }}>
+                        {isPending ? 'Pending Approval' : m.membershipNumber}
+                      </td>
+                      <td className="bold">{m.name}</td>
+                      <td>{m.employerName}</td>
+                      <td>{formatDate(m.joiningDate)}</td>
+                      <td>
+                        <StatusBadge s={isPending ? 'Pending' : m.status} />
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <button className="btn btn-sm btn-outline" onClick={() => openDetail(m)}>View</button>
+                          {isPending && isAdminOrFundAdmin && (
+                            <button className="btn btn-sm btn-success" onClick={() => openApprove(m)}>Approve</button>
+                          )}
+                          {!isPending && isAdminOrFundAdmin && (
+                            <button className="btn btn-sm btn-outline" onClick={() => openEdit(m)}>Edit</button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Create / Edit / Approve / Self-Enroll Modal */}
+      {showModal && (
+        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setModal(false)}>
+          <div className="modal">
+            <div className="modal-head">
+              <span className="modal-title">{modalTitle}</span>
+              <button className="icon-btn" onClick={() => setModal(false)}><CloseIcon /></button>
+            </div>
+            <form onSubmit={handleSave}>
+              <div className="modal-body">
+                {error && <div className="login-error" style={{ marginBottom: 16 }}>{error}</div>}
+                {modalMode === 'approve' && (
+                  <div style={{ padding: '12px 16px', background: 'rgba(59, 130, 246, 0.1)', border: '1px solid rgba(59, 130, 246, 0.2)', borderRadius: 8, marginBottom: 20 }}>
+                    <p style={{ margin: 0, fontSize: 14, color: 'var(--text)' }}>
+                      Reviewing <strong>{form.name}</strong>. Assign a Membership Number to approve.
+                    </p>
+                  </div>
+                )}
+                <div className="form-grid">
+                  {modalMode === 'approve' && (
+                    <div className="form-group">
+                      <label className="form-label">Membership Number *</label>
+                      <input className="form-input" placeholder="e.g., PV-2026-00003" value={form.membershipNumber} onChange={e => setForm({ ...form, membershipNumber: e.target.value })} required />
+                    </div>
+                  )}
+                  {modalMode !== 'approve' && (
+                    <>
+                      <div className="form-group">
+                        <label className="form-label">Full Name *</label>
+                        <input className="form-input" placeholder="Full name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">Email Address *</label>
+                        <input className="form-input" type="email" placeholder="e.g. employee@company.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} required />
+                      </div>
+                      {modalMode === 'create' && (
+                        <div className="form-group">
+                          <label className="form-label">Membership Number *</label>
+                          <input className="form-input" placeholder="e.g., PV-2026-00003" value={form.membershipNumber} onChange={e => setForm({ ...form, membershipNumber: e.target.value })} required />
+                        </div>
+                      )}
+                      <div className="form-group">
+                        <label className="form-label">Date of Birth *</label>
+                        <input className="form-input" type="date" value={form.dateOfBirth} onChange={e => setForm({ ...form, dateOfBirth: e.target.value })} required />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">Gender</label>
+                        <select className="form-input" value={form.gender} onChange={e => setForm({ ...form, gender: e.target.value })}>
+                          <option>Male</option><option>Female</option><option>Other</option>
+                        </select>
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">National ID (Aadhaar/PAN)</label>
+                        <input className="form-input" maxLength={12} placeholder="AAAPK1234C" value={form.nationalIdRef} onChange={e => setForm({ ...form, nationalIdRef: e.target.value.slice(0, 12) })} />
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>12-digit Aadhaar number or 10-character PAN.</div>
+                      </div>
+                    </>
+                  )}
+                  <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                    <label className="form-label">Employer *</label>
+                    <select className="form-input" value={form.employerId} onChange={e => setForm({ ...form, employerId: e.target.value })} required disabled={user?.role === 'Employer'}>
+                      <option value="">Select employer</option>
+                      {employers.map(emp => <option key={emp.employerId} value={emp.employerId}>{emp.companyName}</option>)}
+                    </select>
+                  </div>
+                  {modalMode !== 'approve' && (
+                    <div className="form-group">
+                      <label className="form-label">Joining Date *</label>
+                      <input className="form-input" type="date" value={form.joiningDate} onChange={e => setForm({ ...form, joiningDate: e.target.value })} required />
+                    </div>
+                  )}
+                  {modalMode === 'create' && form.employerId && (
+                    <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                      <label className="form-label">Employer Info / Portal Details</label>
+                      <div style={{
+                        background: 'var(--card-bg, #fff)',
+                        border: '1px dashed var(--accent)',
+                        borderRadius: 8,
+                        padding: '14px 16px',
+                        fontSize: 13,
+                        color: 'var(--text-primary)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 12,
+                        lineHeight: 1.5,
+                        boxShadow: 'var(--shadow-sm)'
+                      }}>
+                        <span style={{ fontSize: 18, color: 'var(--accent)' }}>🏢</span>
+                        <div>
+                          <div style={{ fontWeight: 600 }}>
+                            Portal Code: <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{getPortalCode(employers.find(e => e.employerId === form.employerId))}</span>
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                            Employer Representative: <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{repsLoading ? '...' : employerReps.map(r => r.name).join(', ') || '—'}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {(modalMode === 'create' || modalMode === 'edit' || modalMode === 'self-enroll') && (
+                    <div style={{ gridColumn: '1 / -1', padding: 16, background: 'var(--bg)', border: '1px solid var(--card-border)', borderRadius: 10, marginTop: 12 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>Nominee Details *</div>
+                      <div className="form-group" style={{ marginBottom: 12 }}>
+                        <label className="form-label">Nominee Name *</label>
+                        <input className="form-input" placeholder="e.g. Jane Doe" value={form.nomineeName} onChange={e => setForm({ ...form, nomineeName: e.target.value })} required />
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                        <div className="form-group">
+                          <label className="form-label">Relationship *</label>
+                          <select className="form-input" value={form.nomineeRelation} onChange={e => setForm({ ...form, nomineeRelation: e.target.value })} required>
+                            <option value="">Select relation...</option>
+                            <option>Spouse</option>
+                            <option>Child</option>
+                            <option>Parent</option>
+                            <option>Sibling</option>
+                            <option>Other</option>
+                          </select>
+                          {form.nomineeRelation === 'Other' && (
+                            <input
+                              className="form-input"
+                              style={{ marginTop: 8 }}
+                              placeholder="Specify relationship"
+                              value={form.nomineeRelationOther}
+                              onChange={e => setForm({ ...form, nomineeRelationOther: e.target.value })}
+                              required
+                            />
+                          )}
+                        </div>
+                        <div className="form-group">
+                          <label className="form-label">Nominee Bank Account *</label>
+                          <input className="form-input" placeholder="e.g. HDFC000123" value={form.nomineeBankAccount} onChange={e => setForm({ ...form, nomineeBankAccount: e.target.value })} required />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="modal-foot">
+                <button type="button" className="btn btn-outline" onClick={() => setModal(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary" disabled={saving}>
+                  {saving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : modalTitle}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Member Detail Modal */}
+      {detailMember && (
+        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setDetail(null)}>
+          <div className="modal" style={{ maxWidth: 720 }}>
+            <div className="modal-head">
+              <span className="modal-title">Member Detail — {detailMember.name}</span>
+              <button className="icon-btn" onClick={() => setDetail(null)}><CloseIcon /></button>
+            </div>
+            <div className="modal-body">
+              {/* Member Info */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20, padding: 16, background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--card-border)' }}>
+                <div><div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>Membership Number</div><div className="mono" style={{ fontWeight: 600 }}>{detailMember.membershipNumber}</div></div>
+                <div><div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>Status</div><StatusBadge s={detailMember.status} /></div>
+                <div><div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>Employer</div><div>{detailMember.employerName || '—'}</div></div>
+                <div><div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>Joining Date</div><div>{formatDate(detailMember.joiningDate)}</div></div>
+              </div>
+
+              {/* Sub-tabs */}
+              <div style={{ display: 'flex', gap: 4, marginBottom: 16, borderBottom: '2px solid var(--card-border)' }}>
+                {['accounts', 'contributions', 'ledger', 'claims'].map(t => (
+                  <button key={t} onClick={() => setDetailTab(t)} style={{
+                    padding: '8px 16px', background: 'none', border: 'none', textTransform: 'capitalize',
+                    borderBottom: detailTab === t ? '2px solid var(--primary)' : '2px solid transparent',
+                    color: detailTab === t ? 'var(--primary)' : 'var(--text-muted)',
+                    fontWeight: detailTab === t ? 600 : 400, cursor: 'pointer', fontSize: 13, marginBottom: -2
+                  }}>{t}</button>
+                ))}
+              </div>
+
+              {loadingDetail ? <div style={{ padding: 20, textAlign: 'center' }}><div className="spinner" /></div> : (
+                <>
+                  {detailTab === 'accounts' && (
+                    fundAccounts.length === 0 ? (
+                      <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)' }}>No fund accounts found.</div>
+                    ) : fundAccounts.map(acc => (
+                      <div key={acc.accountId} style={{ border: '1px solid var(--card-border)', borderRadius: 10, padding: 16, marginBottom: 12 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                          <div><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Account ID</div><div className="mono" style={{ fontSize: 11 }}>{acc.accountId}</div></div>
+                          <div><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Scheme</div><div style={{ fontWeight: 600 }}>{acc.schemeName || '—'}</div></div>
+                          <div><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Total Balance</div><div style={{ fontSize: 20, fontWeight: 700, color: 'var(--primary)' }}>{formatINR(acc.totalBalance ?? 0)}</div></div>
+                          <div><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Vesting %</div><div style={{ fontWeight: 600 }}>{acc.vestingPercent ?? 0}%</div></div>
+                          <div><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Employee Contribution</div><div>{formatINR(acc.employeeContributionBalance ?? 0)}</div></div>
+                          <div><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Employer Contribution</div><div>{formatINR(acc.employerContributionBalance ?? 0)}</div></div>
+                          <div><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Interest Earned</div><div style={{ color: 'var(--success)' }}>{formatINR(acc.interestAccrued ?? 0)}</div></div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+
+                  {detailTab === 'contributions' && (
+                    <div className="table-wrap">
+                      <table>
+                        <thead><tr><th>Period</th><th style={{ textAlign: 'right' }}>Employee (₹)</th><th style={{ textAlign: 'right' }}>Employer (₹)</th><th>Date</th></tr></thead>
+                        <tbody>
+                          {memberContribs.length === 0
+                            ? <tr><td colSpan={4} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>No contributions</td></tr>
+                            : memberContribs.map((c, i) => (
+                              <tr key={c.contributionId || i}>
+                                <td className="bold">{c.period}</td>
+                                <td style={{ textAlign: 'right' }} className="amount">{formatINR(c.employeeAmount ?? 0)}</td>
+                                <td style={{ textAlign: 'right' }} className="amount">{formatINR(c.employerAmount ?? 0)}</td>
+                                <td>{formatDate(c.postedDate)}</td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {detailTab === 'ledger' && (
+                    <div className="table-wrap">
+                      <table>
+                        <thead><tr><th>Date</th><th>Type</th><th>Description</th><th style={{ textAlign: 'right' }}>Amount (₹)</th><th style={{ textAlign: 'right' }}>Balance (₹)</th></tr></thead>
+                        <tbody>
+                          {memberLedger.length === 0
+                            ? <tr><td colSpan={5} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>No ledger entries</td></tr>
+                            : memberLedger.map((e, i) => (
+                              <tr key={e.entryId || i}>
+                                <td>{formatDate(e.entryDate)}</td>
+                                <td><span className={`badge ${String(e.entryType).includes('Credit') ? 'badge-green' : 'badge-red'}`}>{String(e.entryType).includes('Credit') ? 'Credit' : 'Debit'}</span></td>
+                                <td style={{ fontSize: 12 }}>{String(e.entryType).replace(/([A-Z])/g, ' $1').trim()}</td>
+                                <td style={{ textAlign: 'right' }} className="amount">{formatINR(e.amount)}</td>
+                                <td style={{ textAlign: 'right' }} className="amount bold">{formatINR(e.balanceAfter || 0)}</td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {detailTab === 'claims' && (
+                    <div className="table-wrap">
+                      <table>
+                        <thead><tr><th>Type</th><th style={{ textAlign: 'right' }}>Amount (₹)</th><th>Date</th><th>Status</th></tr></thead>
+                        <tbody>
+                          {memberClaims.length === 0
+                            ? <tr><td colSpan={4} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>No claims</td></tr>
+                            : memberClaims.map((c, i) => (
+                              <tr key={c.claimId || i}>
+                                <td className="bold">{c.claimType}</td>
+                                <td style={{ textAlign: 'right' }} className="amount">{formatINR(c.eligibleAmount ?? 0)}</td>
+                                <td>{formatDate(c.claimDate)}</td>
+                                <td><span className={`badge ${c.status === 'Disbursed' ? 'badge-green' : c.status === 'Rejected' ? 'badge-red' : 'badge-amber'}`}>{c.status}</span></td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="modal-foot">
+              <button className="btn btn-outline" onClick={() => setDetail(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

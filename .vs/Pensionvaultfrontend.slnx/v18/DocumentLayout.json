@@ -1,0 +1,207 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "C:\\pensionvaultProject\\Pensionvaultfrontend\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\tsconfig.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:pensionvault-ui\\tsconfig.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\public\\landing.html||{40D31677-CBC0-4297-A9EF-89D907823A98}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:pensionvault-ui\\public\\landing.html||{40D31677-CBC0-4297-A9EF-89D907823A98}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\public\\index.html||{40D31677-CBC0-4297-A9EF-89D907823A98}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:pensionvault-ui\\public\\index.html||{40D31677-CBC0-4297-A9EF-89D907823A98}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\check_users.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:pensionvault-ui\\check_users.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\check_db.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:pensionvault-ui\\check_db.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\.gitignore||{3B902123-F8A7-4915-9F01-361F908088D0}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:pensionvault-ui\\.gitignore||{3B902123-F8A7-4915-9F01-361F908088D0}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\.env.production||{8B382828-6202-11D1-8870-0000F87579D2}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:pensionvault-ui\\.env.production||{8B382828-6202-11D1-8870-0000F87579D2}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\src\\index.tsx||{0F2454B1-A556-402D-A7D0-1FDE7F99DEE0}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:pensionvault-ui\\src\\index.tsx||{0F2454B1-A556-402D-A7D0-1FDE7F99DEE0}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\src\\context.tsx||{0F2454B1-A556-402D-A7D0-1FDE7F99DEE0}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:pensionvault-ui\\src\\context.tsx||{0F2454B1-A556-402D-A7D0-1FDE7F99DEE0}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\src\\App.tsx||{0F2454B1-A556-402D-A7D0-1FDE7F99DEE0}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:pensionvault-ui\\src\\App.tsx||{0F2454B1-A556-402D-A7D0-1FDE7F99DEE0}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\package.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:pensionvault-ui\\package.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 6,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "landing.html",
+              "DocumentMoniker": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\public\\landing.html",
+              "RelativeDocumentMoniker": "pensionvault-ui\\public\\landing.html",
+              "ToolTip": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\public\\landing.html",
+              "RelativeToolTip": "pensionvault-ui\\public\\landing.html",
+              "ViewState": "AgIAAO0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001512|",
+              "WhenOpened": "2026-07-17T04:32:13.302Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "index.html",
+              "DocumentMoniker": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\public\\index.html",
+              "RelativeDocumentMoniker": "pensionvault-ui\\public\\index.html",
+              "ToolTip": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\public\\index.html",
+              "RelativeToolTip": "pensionvault-ui\\public\\index.html",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001512|",
+              "WhenOpened": "2026-07-17T04:32:09.811Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
+              "Title": "check_users.js",
+              "DocumentMoniker": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\check_users.js",
+              "RelativeDocumentMoniker": "pensionvault-ui\\check_users.js",
+              "ToolTip": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\check_users.js",
+              "RelativeToolTip": "pensionvault-ui\\check_users.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2026-07-17T04:32:00.898Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 4,
+              "Title": "check_db.js",
+              "DocumentMoniker": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\check_db.js",
+              "RelativeDocumentMoniker": "pensionvault-ui\\check_db.js",
+              "ToolTip": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\check_db.js",
+              "RelativeToolTip": "pensionvault-ui\\check_db.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2026-07-17T04:31:56.565Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 5,
+              "Title": ".gitignore",
+              "DocumentMoniker": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\.gitignore",
+              "RelativeDocumentMoniker": "pensionvault-ui\\.gitignore",
+              "ToolTip": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\.gitignore",
+              "RelativeToolTip": "pensionvault-ui\\.gitignore",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001001|",
+              "WhenOpened": "2026-07-17T04:31:54.581Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 6,
+              "Title": ".env.production",
+              "DocumentMoniker": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\.env.production",
+              "RelativeDocumentMoniker": "pensionvault-ui\\.env.production",
+              "ToolTip": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\.env.production",
+              "RelativeToolTip": "pensionvault-ui\\.env.production",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001001|",
+              "WhenOpened": "2026-07-17T04:31:51.851Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "tsconfig.json",
+              "DocumentMoniker": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\tsconfig.json",
+              "RelativeDocumentMoniker": "pensionvault-ui\\tsconfig.json",
+              "ToolTip": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\tsconfig.json",
+              "RelativeToolTip": "pensionvault-ui\\tsconfig.json",
+              "ViewState": "AgIAAAQAAAAAAAAAAAAiwBQAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
+              "WhenOpened": "2026-07-17T04:27:34.229Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 7,
+              "Title": "index.tsx",
+              "DocumentMoniker": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\src\\index.tsx",
+              "RelativeDocumentMoniker": "pensionvault-ui\\src\\index.tsx",
+              "ToolTip": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\src\\index.tsx",
+              "RelativeToolTip": "pensionvault-ui\\src\\index.tsx",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003213|",
+              "WhenOpened": "2026-07-17T04:28:02.137Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 8,
+              "Title": "context.tsx",
+              "DocumentMoniker": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\src\\context.tsx",
+              "RelativeDocumentMoniker": "pensionvault-ui\\src\\context.tsx",
+              "ToolTip": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\src\\context.tsx",
+              "RelativeToolTip": "pensionvault-ui\\src\\context.tsx",
+              "ViewState": "AgIAAAUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003213|",
+              "WhenOpened": "2026-07-17T04:27:55.711Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 9,
+              "Title": "App.tsx",
+              "DocumentMoniker": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\src\\App.tsx",
+              "RelativeDocumentMoniker": "pensionvault-ui\\src\\App.tsx",
+              "ToolTip": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\src\\App.tsx",
+              "RelativeToolTip": "pensionvault-ui\\src\\App.tsx",
+              "ViewState": "AgIAAEUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003213|",
+              "WhenOpened": "2026-07-17T04:27:41.324Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 10,
+              "Title": "package.json",
+              "DocumentMoniker": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\package.json",
+              "RelativeDocumentMoniker": "pensionvault-ui\\package.json",
+              "ToolTip": "C:\\pensionvaultProject\\Pensionvaultfrontend\\pensionvault-ui\\package.json",
+              "RelativeToolTip": "pensionvault-ui\\package.json",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
+              "WhenOpened": "2026-07-17T04:27:39.137Z",
+              "EditorCaption": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
