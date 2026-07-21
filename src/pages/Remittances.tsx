@@ -76,7 +76,7 @@ export default function Remittances(): JSX.Element {
   
   const [form, setForm] = useState<RemittanceForm>({
     memberId: '',
-    payrollPeriod: '2026-07', // Sensible default for current date context
+    payrollPeriod: '2026-07', // Default date YYYY-MM format
     employeeContribution: '',
     employerContribution: '',
     pensionAmount: '',
@@ -397,40 +397,34 @@ export default function Remittances(): JSX.Element {
                   <label className="form-label">Period Type *</label>
                   <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
-                      <input type="radio" checked={!isQuarterlyMode} onChange={() => { setIsQuarterlyMode(false); setForm({ ...form, payrollPeriod: '2026-07' }); }} />
+                      <input type="radio" name="periodType" checked={!isQuarterlyMode} onChange={() => { setIsQuarterlyMode(false); setForm({ ...form, payrollPeriod: '2026-07' }); }} />
                       Monthly
                     </label>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
-                      <input type="radio" checked={isQuarterlyMode} onChange={() => { setIsQuarterlyMode(true); setForm({ ...form, payrollPeriod: '2026-Q1' }); }} />
+                      <input type="radio" name="periodType" checked={isQuarterlyMode} onChange={() => { setIsQuarterlyMode(true); setForm({ ...form, payrollPeriod: '2026-Q1' }); }} />
                       Quarterly
                     </label>
                   </div>
                 </div>
 
-                {/* MODAL FUNCTIONALITY UPGRADE: SELECTABLE DROPDOWN INSTEAD OF TEXT INPUT */}
+                {/* MODAL FUNCTIONALITY UPGRADE: CALENDAR MONTH PICKER & QUARTER PICKER */}
                 <div className="form-group">
                   <label className="form-label">Payroll Period *</label>
                   {!isQuarterlyMode ? (
-                    <select className="form-input" value={form.payrollPeriod} onChange={e => setForm({ ...form, payrollPeriod: e.target.value })} required>
-                      <option value="2026-01">January (2026-01)</option>
-                      <option value="2026-02">February (2026-02)</option>
-                      <option value="2026-03">March (2026-03)</option>
-                      <option value="2026-04">April (2026-04)</option>
-                      <option value="2026-05">May (2026-05)</option>
-                      <option value="2026-06">June (2026-06)</option>
-                      <option value="2026-07">July (2026-07)</option>
-                      <option value="2026-08">August (2026-08)</option>
-                      <option value="2026-09">September (2026-09)</option>
-                      <option value="2026-10">October (2026-10)</option>
-                      <option value="2026-11">November (2026-11)</option>
-                      <option value="2026-12">December (2026-12)</option>
-                    </select>
+                    <input 
+                      type="month" 
+                      className="form-input" 
+                      value={form.payrollPeriod} 
+                      onChange={e => setForm({ ...form, payrollPeriod: e.target.value })} 
+                      required 
+                      style={{ cursor: 'pointer' }}
+                    />
                   ) : (
                     <select className="form-input" value={form.payrollPeriod} onChange={e => setForm({ ...form, payrollPeriod: e.target.value })} required>
-                      <option value="2026-Q1">Q1 (Jan - Mar)</option>
-                      <option value="2026-Q2">Q2 (Apr - Jun)</option>
-                      <option value="2026-Q3">Q3 (Jul - Sep)</option>
-                      <option value="2026-Q4">Q4 (Oct - Dec)</option>
+                      <option value="2026-Q1">Q1 2026 (Jan - Mar)</option>
+                      <option value="2026-Q2">Q2 2026 (Apr - Jun)</option>
+                      <option value="2026-Q3">Q3 2026 (Jul - Sep)</option>
+                      <option value="2026-Q4">Q4 2026 (Oct - Dec)</option>
                     </select>
                   )}
                 </div>

@@ -67,6 +67,13 @@ export default function Members(): JSX.Element {
   const [employerReps, setEmployerReps] = useState<any[]>([]);
   const [repsLoading, setRepsLoading] = useState<boolean>(false);
 
+  // HELPER: Filter out inactive employers so they do not show in dropdowns
+  const activeEmployers = employers.filter(emp => {
+    if (typeof (emp as any).isActive === 'boolean') return (emp as any).isActive;
+    if (emp.status) return emp.status === 'Active' || (emp.status as any) === 0;
+    return true;
+  });
+
   const getFallbackCode = (guid: string) => {
     if (!guid) return '123456';
     let sum = 0;
@@ -110,7 +117,11 @@ export default function Members(): JSX.Element {
       setMembers(m.data);
       const emps = user?.role === 'Employer' ? [e.data] : e.data;
       setEmp(emps);
-      if (user?.role === 'Employer' && emps.length > 0) setForm(f => ({ ...f, employerId: emps[0].employerId }));
+      
+      // Auto-set employer only for logged-in Employer user role
+      if (user?.role === 'Employer' && emps.length > 0) {
+        setForm(f => ({ ...f, employerId: emps[0].employerId }));
+      }
     } catch (err: any) {
       setError('Failed to load. ' + (err.response?.data?.message || err.message));
     } finally { setLoading(false); }
@@ -125,7 +136,7 @@ export default function Members(): JSX.Element {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault(); setError('');
     if (form.nationalIdRef.trim() && !NATIONAL_ID_PATTERN.test(form.nationalIdRef.trim())) {
-      setError('Enter a valid 12-digit Aadhaar number or 10-character PAN (e.g. AAAPK1234C).');
+      setError('Enter a valid 12-digit national ID or 10-character reference.');
       return;
     }
     setSaving(true);
@@ -191,12 +202,12 @@ export default function Members(): JSX.Element {
     setModalMode('create');
     setForm({ 
       ...emptyForm, 
-      employerId: employers[0]?.employerId || '',
+      employerId: user?.role === 'Employer' ? (activeEmployers[0]?.employerId || '') : '', // Blank for Admin to force selecting an employer
       userId: generateUUID()
     });
     setModal(true);
   };
-  const openSelfEnroll = () => { setModalMode('self-enroll'); setForm({ ...emptyForm, employerId: employers[0]?.employerId || '' }); setModal(true); };
+  const openSelfEnroll = () => { setModalMode('self-enroll'); setForm({ ...emptyForm, employerId: '' }); setModal(true); };
   const openEdit = (m: any) => {
     setModalMode('edit');
     let nomName = '';
@@ -400,19 +411,24 @@ export default function Members(): JSX.Element {
                         </select>
                       </div>
                       <div className="form-group">
-                        <label className="form-label">National ID (Aadhaar/PAN)</label>
+                        <label className="form-label">National ID / Reference</label>
                         <input className="form-input" maxLength={12} placeholder="AAAPK1234C" value={form.nationalIdRef} onChange={e => setForm({ ...form, nationalIdRef: e.target.value.slice(0, 12) })} />
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>12-digit Aadhaar number or 10-character PAN.</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>12-digit national ID or 10-character reference.</div>
                       </div>
                     </>
                   )}
+                  
+                  {/* FILTERED EMPLOYER DROPDOWN WITH DEFAULT PLACEHOLDER */}
                   <div className="form-group" style={{ gridColumn: '1 / -1' }}>
                     <label className="form-label">Employer *</label>
                     <select className="form-input" value={form.employerId} onChange={e => setForm({ ...form, employerId: e.target.value })} required disabled={user?.role === 'Employer'}>
-                      <option value="">Select employer</option>
-                      {employers.map(emp => <option key={emp.employerId} value={emp.employerId}>{emp.companyName}</option>)}
+                      <option value="">Select corporation</option>
+                      {activeEmployers.map(emp => (
+                        <option key={emp.employerId} value={emp.employerId}>{emp.companyName}</option>
+                      ))}
                     </select>
                   </div>
+
                   {modalMode !== 'approve' && (
                     <div className="form-group">
                       <label className="form-label">Joining Date *</label>
