@@ -210,18 +210,28 @@ export default function Profile(): JSX.Element {
     try {
       setSaving(true);
       setError('');
+      setSuccess('');
+      
       const response = await api.post('/api/users/me/image', formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
-      setSuccess('Profile picture updated!');
+
+      const cleanUrl = response.data.profileImageUrl;
+      const cacheBustedUrl = `${cleanUrl}?t=${new Date().getTime()}`;
+      
+      setSuccess('Profile picture updated successfully!');
       setTimeout(() => setSuccess(''), 3000);
-      await loadProfile();
       
       if (user) {
-        const updatedUser = { ...user, profileImageUrl: response.data.profileImageUrl };
+        const updatedUser = { ...user, profileImageUrl: cacheBustedUrl };
         localStorage.setItem('pv_user', JSON.stringify(updatedUser));
-        window.location.reload(); 
       }
+
+      await loadProfile();
+      
+      setTimeout(() => {
+        window.location.reload(); 
+      }, 500);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to upload image.');
     } finally {
@@ -249,7 +259,19 @@ export default function Profile(): JSX.Element {
               <div className="profile-avatar-wrapper" style={{ position: 'relative', cursor: 'pointer' }} onClick={() => document.getElementById('avatar-upload')?.click()}>
                 <div style={{ width: 64, height: 64, borderRadius: '50%', background: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 20, fontWeight: 700, overflow: 'hidden', border: '2px solid var(--card-border)' }}>
                   {user?.profileImageUrl || profile?.profileImageUrl ? (
-                    <img src={`http://localhost:7000${user?.profileImageUrl || profile?.profileImageUrl}`} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                    /* DYNAMIC ROADMAP ALIGNMENT APPLIED HERE */
+                    <img 
+                      src={
+                        (user?.profileImageUrl || profile?.profileImageUrl).startsWith('http')
+                          ? (user?.profileImageUrl || profile?.profileImageUrl)
+                          : (user?.profileImageUrl || profile?.profileImageUrl).startsWith('/uploads')
+                            ? `http://localhost:7000${user?.profileImageUrl || profile?.profileImageUrl}`
+                            : `http://localhost:7000/uploads/profiles/${user?.profileImageUrl || profile?.profileImageUrl}`
+                      } 
+                      alt="Avatar" 
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
+                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} 
+                    />
                   ) : null}
                   <span style={{ display: (user?.profileImageUrl || profile?.profileImageUrl) ? 'none' : 'block' }}>
                     {user?.name?.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'PV'}
@@ -346,7 +368,7 @@ export default function Profile(): JSX.Element {
 
                 <div className="profile-form-row" style={{ display: 'flex', gap: 20, marginBottom: 20 }}>
                   <div className="form-group" style={{ flex: 1 }}>
-                    <label className="form-label">National ID (Aadhaar / PAN) *</label>
+                    <label className="form-label">National ID *</label>
                     <input className="form-input" maxLength={12} value={form.nationalIdRef} onChange={e => setForm({ ...form, nationalIdRef: e.target.value.slice(0, 12) })} required />
                   </div>
                   <div className="form-group" style={{ flex: 1 }}>
