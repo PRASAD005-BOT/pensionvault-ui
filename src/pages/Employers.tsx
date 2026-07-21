@@ -18,7 +18,7 @@ interface EmployerForm {
   contactEmail: string;
   contactPhone: string;
   portalJoinCode: string;
-  status: string;
+  status: 'Active' | 'Deactive';
 }
 
 const emptyForm: EmployerForm = {
@@ -53,26 +53,30 @@ export default function Employers(): JSX.Element {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, []);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault(); setSaving(true); setError('');
     try {
-      // Auto-generate 6 digit portal join code on create if empty
       const code = form.portalJoinCode || Math.floor(100000 + Math.random() * 900000).toString();
       const contactDetails = JSON.stringify({
         email: form.contactEmail,
         phone: form.contactPhone,
         portalJoinCode: code
       });
+
+      // Map 'Deactive' UI option to 'Deregistered' expected by C# enum
+      const backendStatus = form.status === 'Active' ? 'Active' : 'Deregistered';
+      const freqString = Number(form.remittanceFrequency) === 1 ? 'Quarterly' : 'Monthly';
+
       if (editTarget) {
         await api.put(`/api/employers/${editTarget.employerId}`, {
           companyName: form.companyName,
           registrationNumber: form.registrationNumber,
           industry: form.industry,
-          remittanceFrequency: parseInt(String(form.remittanceFrequency), 10),
+          remittanceFrequency: freqString,
           contactDetails,
-          status: form.status
+          status: backendStatus
         });
       } else {
         const res = await api.post('/api/employers', {
@@ -80,7 +84,7 @@ export default function Employers(): JSX.Element {
           companyName: form.companyName,
           registrationNumber: form.registrationNumber,
           industry: form.industry,
-          remittanceFrequency: parseInt(String(form.remittanceFrequency), 10),
+          remittanceFrequency: freqString,
           contactDetails
         });
         setSuccessMsg(`Employer registered successfully with Employer ID: ${res.data.employerCode}`);
@@ -91,7 +95,7 @@ export default function Employers(): JSX.Element {
       setForm(emptyForm);
       load();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to save employer.');
+      setError(err.response?.data?.message || 'Failed to save employer changes.');
     } finally { setSaving(false); }
   };
 
@@ -121,16 +125,23 @@ export default function Employers(): JSX.Element {
       email = parts[0] || '';
       phone = parts[1] || '';
     }
+
+    const rawStatus = String((emp as any).status);
+    const isDeactive = rawStatus === 'Deregistered' || rawStatus === 'Deactive' || rawStatus === '2' || rawStatus === 'Defaulter' || rawStatus === 'Rejected';
+
+    const rawFreq = (emp as any).remittanceFrequency;
+    const freqNum = typeof rawFreq === 'string' ? (rawFreq === 'Quarterly' ? 1 : 0) : Number(rawFreq ?? 0);
+
     setForm({
       employerCode: (emp as any).employerCode || '',
       companyName: emp.companyName || '',
       registrationNumber: emp.registrationNumber || '',
       industry: (emp as any).industry || '',
-      remittanceFrequency: (emp as any).remittanceFrequency ?? 0,
+      remittanceFrequency: freqNum,
       contactEmail: email,
       contactPhone: phone,
       portalJoinCode: code,
-      status: emp.status || 'Active'
+      status: isDeactive ? 'Deactive' : 'Active'
     });
     setModal(true);
   };
@@ -146,13 +157,11 @@ export default function Employers(): JSX.Element {
     setRemitLoading(false);
   };
 
-  const getStatusName = (s: string | number) => typeof s === 'number' ? { 0: 'Active', 1: 'Defaulter', 2: 'Deregistered', 3: 'Pending' }[s] || s : s;
-  const getStatusBadgeClass = (s: string | number) => {
-    const name = getStatusName(s);
-    if (name === 'Active') return 'badge-green';
-    if (name === 'Pending') return 'badge-amber';
-    return 'badge-red';
+  const isEmployerActive = (s: string | number) => {
+    const str = String(s);
+    return str === 'Active' || str === '0';
   };
+
   const getFreqName = (f: string | number) => typeof f === 'number' ? { 0: 'Monthly', 1: 'Quarterly', 2: 'Annually' }[f] || f : f;
   
   const formatContact = (str: string) => {
@@ -223,101 +232,108 @@ export default function Employers(): JSX.Element {
                 </tr>
               </thead>
               <tbody>
-                {employers.map(emp => (
-                  <tr key={emp.employerId}>
-                    <td className="mono bold" style={{ color: 'var(--accent)' }}>{emp.employerCode || '—'}</td>
-                    <td className="bold">
-                      <div>{emp.companyName}</div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                        <div style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          background: 'var(--card-border)',
-                          borderRadius: 4,
-                          padding: '3px 8px',
-                          fontSize: 10,
-                          color: 'var(--text-secondary)',
-                          border: '1px solid var(--card-border)'
-                        }}>
-                          <span className="mono" style={{ userSelect: 'all', marginRight: 8 }}>ID: {emp.employerCode || emp.employerId}</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard.writeText(emp.employerCode || emp.employerId);
-                              setCopiedId(emp.employerId);
-                              setTimeout(() => setCopiedId(null), 2000);
-                            }}
-                            style={{
-                              background: 'transparent',
-                              border: 'none',
-                              color: copiedId === emp.employerId ? 'var(--success)' : 'var(--primary)',
-                              fontSize: 9,
-                              fontWeight: 'bold',
-                              padding: 0,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 2
-                            }}
-                          >
-                            {copiedId === emp.employerId ? '✓ Copied!' : 'Copy'}
-                          </button>
-                        </div>
-                        {(isAdmin || user?.role === 'Employer') && (
+                {employers.map(emp => {
+                  const active = isEmployerActive(emp.status);
+                  return (
+                    <tr key={emp.employerId}>
+                      <td className="mono bold" style={{ color: 'var(--accent)' }}>{emp.employerCode || '—'}</td>
+                      <td className="bold">
+                        <div>{emp.companyName}</div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                           <div style={{
                             display: 'inline-flex',
                             alignItems: 'center',
-                            background: 'rgba(245,158,11,0.1)',
+                            background: 'var(--card-border)',
                             borderRadius: 4,
                             padding: '3px 8px',
                             fontSize: 10,
-                            color: 'var(--alert)',
-                            border: '1px solid rgba(245,158,11,0.2)'
+                            color: 'var(--text-secondary)',
+                            border: '1px solid var(--card-border)'
                           }}>
-                            <span className="mono" style={{ marginRight: 6 }}>Portal Code: <strong>{getPortalCode(emp)}</strong></span>
+                            <span className="mono" style={{ userSelect: 'all', marginRight: 8 }}>ID: {emp.employerCode || emp.employerId}</span>
                             <button
                               type="button"
                               onClick={() => {
-                                navigator.clipboard.writeText(getPortalCode(emp));
-                                setCopiedId(emp.employerId + '-code');
+                                navigator.clipboard.writeText(emp.employerCode || emp.employerId);
+                                setCopiedId(emp.employerId);
                                 setTimeout(() => setCopiedId(null), 2000);
                               }}
                               style={{
                                 background: 'transparent',
                                 border: 'none',
-                                color: copiedId === emp.employerId + '-code' ? 'var(--success)' : 'var(--alert)',
+                                color: copiedId === emp.employerId ? 'var(--success)' : 'var(--primary)',
                                 fontSize: 9,
                                 fontWeight: 'bold',
                                 padding: 0,
-                                cursor: 'pointer'
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 2
                               }}
                             >
-                              {copiedId === emp.employerId + '-code' ? '✓ Copied!' : 'Copy'}
+                              {copiedId === emp.employerId ? '✓ Copied!' : 'Copy'}
                             </button>
                           </div>
-                        )}
-                      </div>
-                    </td>
-                    <td className="mono">{emp.registrationNumber}</td>
-                    <td>{emp.industry || '—'}</td>
-                    <td>{formatContact(emp.contactDetails)}</td>
-                    <td>{getFreqName(emp.remittanceFrequency)}</td>
-                    <td>{emp.enrolledMemberCount ?? '—'}</td>
-                    <td><span className={`badge ${getStatusBadgeClass(emp.status)}`}>{getStatusName(emp.status)}</span></td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                        {isAdmin && getStatusName(emp.status) === 'Pending' && (
-                          <>
-                            <button className="btn btn-sm btn-primary" onClick={() => handleApprove(emp)}>Approve</button>
-                            <button className="btn btn-sm btn-outline" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={() => handleReject(emp)}>Reject</button>
-                          </>
-                        )}
-                        <button className="btn btn-sm btn-outline" onClick={() => openRemittances(emp)}>Remittances</button>
-                        {isAdmin && <button className="btn btn-sm btn-outline" onClick={() => openEdit(emp)}>Edit</button>}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          {(isAdmin || user?.role === 'Employer') && (
+                            <div style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              background: 'rgba(245,158,11,0.1)',
+                              borderRadius: 4,
+                              padding: '3px 8px',
+                              fontSize: 10,
+                              color: 'var(--alert)',
+                              border: '1px solid rgba(245,158,11,0.2)'
+                            }}>
+                              <span className="mono" style={{ marginRight: 6 }}>Portal Code: <strong>{getPortalCode(emp)}</strong></span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(getPortalCode(emp));
+                                  setCopiedId(emp.employerId + '-code');
+                                  setTimeout(() => setCopiedId(null), 2000);
+                                }}
+                                style={{
+                                  background: 'transparent',
+                                  border: 'none',
+                                  color: copiedId === emp.employerId + '-code' ? 'var(--success)' : 'var(--alert)',
+                                  fontSize: 9,
+                                  fontWeight: 'bold',
+                                  padding: 0,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                {copiedId === emp.employerId + '-code' ? '✓ Copied!' : 'Copy'}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      <td className="mono">{emp.registrationNumber}</td>
+                      <td>{emp.industry || '—'}</td>
+                      <td>{formatContact(emp.contactDetails)}</td>
+                      <td>{getFreqName(emp.remittanceFrequency)}</td>
+                      <td>{emp.enrolledMemberCount ?? '—'}</td>
+                      <td>
+                        <span className={`badge ${active ? 'badge-green' : 'badge-red'}`}>
+                          {active ? 'Active' : 'Deactive'}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                          {isAdmin && String(emp.status) === 'Pending' && (
+                            <>
+                              <button className="btn btn-sm btn-primary" onClick={() => handleApprove(emp)}>Approve</button>
+                              <button className="btn btn-sm btn-outline" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={() => handleReject(emp)}>Reject</button>
+                            </>
+                          )}
+                          <button className="btn btn-sm btn-outline" onClick={() => openRemittances(emp)}>Remittances</button>
+                          {isAdmin && <button className="btn btn-sm btn-outline" onClick={() => openEdit(emp)}>Edit</button>}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -327,13 +343,13 @@ export default function Employers(): JSX.Element {
       {/* Add / Edit Modal */}
       {showModal && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setModal(false)}>
-          <div className="modal" style={{ maxWidth: 500 }}>
+          <div className="modal" style={{ maxWidth: 500, display: 'flex', flexDirection: 'column' }}>
             <div className="modal-head">
               <span className="modal-title">{editTarget ? 'Edit Employer' : 'Register Employer'}</span>
               <button className="icon-btn" onClick={() => setModal(false)}><CloseIcon /></button>
             </div>
-            <form onSubmit={handleSave}>
-              <div className="modal-body">
+            <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+              <div className="modal-body" style={{ maxHeight: '75vh', overflowY: 'auto', paddingBottom: '120px' }}>
                 {error && <div className="login-error" style={{ marginBottom: 16 }}>{error}</div>}
                 <div className="form-group">
                   <label className="form-label">Employer ID *</label>
@@ -392,14 +408,17 @@ export default function Employers(): JSX.Element {
                     />
                   </div>
                 </div>
+                
                 {editTarget && (
                   <div className="form-group">
-                    <label className="form-label">Status</label>
-                    <select className="form-input" value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}>
+                    <label className="form-label">Status *</label>
+                    <select 
+                      className="form-input" 
+                      value={form.status} 
+                      onChange={e => setForm({ ...form, status: e.target.value as 'Active' | 'Deactive' })}
+                    >
                       <option value="Active">Active</option>
-                      <option value="Defaulter">Defaulter</option>
-                      <option value="Deregistered">Deregistered</option>
-                      <option value="Pending">Pending</option>
+                      <option value="Deactive">Deactive</option>
                     </select>
                   </div>
                 )}

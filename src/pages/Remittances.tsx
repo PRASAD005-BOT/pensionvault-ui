@@ -33,6 +33,36 @@ interface DefaulterSummary {
   [key: string]: any;
 }
 
+// DYNAMIC PERIOD FORMATTER HELPER
+const formatPeriod = (periodStr: string): string => {
+  if (!periodStr) return '—';
+
+  const cleanStr = periodStr.trim();
+  const quarterMatch = cleanStr.match(/^(\d{4})[- ]?[qQ]([1-4])$/);
+  
+  if (quarterMatch) {
+    const year = parseInt(quarterMatch[1]);
+    const quarter = parseInt(quarterMatch[2]);
+    const options: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short', year: 'numeric' };
+    if (quarter === 1) {
+      return `${new Date(year, 0, 1).toLocaleDateString('en-IN', options)} - ${new Date(year, 2, 31).toLocaleDateString('en-IN', options)}`;
+    } else if (quarter === 2) {
+      return `${new Date(year, 3, 1).toLocaleDateString('en-IN', options)} - ${new Date(year, 5, 30).toLocaleDateString('en-IN', options)}`;
+    } else if (quarter === 3) {
+      return `${new Date(year, 6, 1).toLocaleDateString('en-IN', options)} - ${new Date(year, 8, 30).toLocaleDateString('en-IN', options)}`;
+    } else {
+      return `${new Date(year, 9, 1).toLocaleDateString('en-IN', options)} - ${new Date(year, 11, 31).toLocaleDateString('en-IN', options)}`;
+    }
+  }
+
+  const monthMatch = cleanStr.match(/^(\d{4})-(\d{2})/);
+  if (monthMatch) {
+    return `${monthMatch[1]}-${monthMatch[2]}`;
+  }
+
+  return cleanStr;
+};
+
 export default function Remittances(): JSX.Element {
   const { user } = useAuth();
   const [remits, setRemits] = useState<ContributionRemittance[]>([]);
@@ -40,13 +70,18 @@ export default function Remittances(): JSX.Element {
   const [err, setErr] = useState<string>('');
   const [showModal, setModal] = useState<boolean>(false);
   const [members, setMembers] = useState<Member[]>([]);
+  
+  // NEW STATE: Control whether user is picking monthly or quarterly
+  const [isQuarterlyMode, setIsQuarterlyMode] = useState<boolean>(false);
+  
   const [form, setForm] = useState<RemittanceForm>({
     memberId: '',
-    payrollPeriod: '',
+    payrollPeriod: '2026-07', // Sensible default for current date context
     employeeContribution: '',
     employerContribution: '',
     pensionAmount: '',
   });
+  
   const [saving, setSaving] = useState<boolean>(false);
   const [view, setView] = useState<string>('All');
   const [showReport, setShowReport] = useState<ReconciliationReport | null>(null);
@@ -221,7 +256,8 @@ export default function Remittances(): JSX.Element {
         }]
       });
       setModal(false);
-      setForm({ memberId: '', payrollPeriod: '', employeeContribution: '', employerContribution: '', pensionAmount: '' });
+      setForm({ memberId: '', payrollPeriod: '2026-07', employeeContribution: '', employerContribution: '', pensionAmount: '' });
+      setIsQuarterlyMode(false);
       load();
     } catch (er: any) { setErr(er.response?.data?.message || 'Failed to submit remittance.'); }
     finally { setSaving(false); }
@@ -263,7 +299,7 @@ export default function Remittances(): JSX.Element {
         </div>
       </div>
 
-      {/* Summary cards — 4 columns now */}
+      {/* Summary cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 16, marginBottom: 24 }}>
         {[
           { label: 'Total Employee Contribution (EPF)', value: formatINR(totals.emp) },
@@ -311,7 +347,7 @@ export default function Remittances(): JSX.Element {
                   : remits.map(r => (
                     <tr key={r.remittanceId}>
                       <td className="bold">{r.employerName}</td>
-                      <td>{r.remittancePeriod}</td>
+                      <td>{formatPeriod(r.remittancePeriod)}</td>
                       <td style={{ textAlign: 'right' }} className="amount">{formatINR(r.totalEmployeeShare)}</td>
                       <td style={{ textAlign: 'right' }} className="amount">{formatINR(r.totalEmployerShare)}</td>
                       <td className="amount" style={{ textAlign: 'right', color: 'var(--primary)', fontWeight: 600 } as React.CSSProperties}>{formatINR(r.totalPensionAmount || 0)}</td>
@@ -356,9 +392,47 @@ export default function Remittances(): JSX.Element {
                   </select>
                 </div>
 
+                {/* MODAL FUNCTIONALITY UPGRADE: TYPE TOGGLE SWITCH */}
+                <div className="form-group">
+                  <label className="form-label">Period Type *</label>
+                  <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
+                      <input type="radio" checked={!isQuarterlyMode} onChange={() => { setIsQuarterlyMode(false); setForm({ ...form, payrollPeriod: '2026-07' }); }} />
+                      Monthly
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
+                      <input type="radio" checked={isQuarterlyMode} onChange={() => { setIsQuarterlyMode(true); setForm({ ...form, payrollPeriod: '2026-Q1' }); }} />
+                      Quarterly
+                    </label>
+                  </div>
+                </div>
+
+                {/* MODAL FUNCTIONALITY UPGRADE: SELECTABLE DROPDOWN INSTEAD OF TEXT INPUT */}
                 <div className="form-group">
                   <label className="form-label">Payroll Period *</label>
-                  <input className="form-input" placeholder="e.g. 2026-06" value={form.payrollPeriod} onChange={e => setForm({ ...form, payrollPeriod: e.target.value })} required />
+                  {!isQuarterlyMode ? (
+                    <select className="form-input" value={form.payrollPeriod} onChange={e => setForm({ ...form, payrollPeriod: e.target.value })} required>
+                      <option value="2026-01">January (2026-01)</option>
+                      <option value="2026-02">February (2026-02)</option>
+                      <option value="2026-03">March (2026-03)</option>
+                      <option value="2026-04">April (2026-04)</option>
+                      <option value="2026-05">May (2026-05)</option>
+                      <option value="2026-06">June (2026-06)</option>
+                      <option value="2026-07">July (2026-07)</option>
+                      <option value="2026-08">August (2026-08)</option>
+                      <option value="2026-09">September (2026-09)</option>
+                      <option value="2026-10">October (2026-10)</option>
+                      <option value="2026-11">November (2026-11)</option>
+                      <option value="2026-12">December (2026-12)</option>
+                    </select>
+                  ) : (
+                    <select className="form-input" value={form.payrollPeriod} onChange={e => setForm({ ...form, payrollPeriod: e.target.value })} required>
+                      <option value="2026-Q1">Q1 (Jan - Mar)</option>
+                      <option value="2026-Q2">Q2 (Apr - Jun)</option>
+                      <option value="2026-Q3">Q3 (Jul - Sep)</option>
+                      <option value="2026-Q4">Q4 (Oct - Dec)</option>
+                    </select>
+                  )}
                 </div>
 
                 {/* EPF section */}
@@ -411,9 +485,6 @@ export default function Remittances(): JSX.Element {
                       <div><span style={{ color: 'var(--primary)' }}>Pension (EPS):</span> <strong style={{ color: 'var(--primary)' }}>{formatINR(parseFloat(form.pensionAmount) || 0)}</strong></div>
                       <div><span style={{ color: 'var(--text-muted)' }}>EPF Total:</span> <strong>{formatINR((parseFloat(form.employeeContribution) || 0) + (parseFloat(form.employerContribution) || 0))}</strong></div>
                     </div>
-                    <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text-muted)', borderTop: '1px solid rgba(99,102,241,0.15)', paddingTop: 8 }}>
-                      ℹ️ Pension amount is tracked separately in the member's pension fund and used for annuity calculation.
-                    </div>
                   </div>
                 )}
               </div>
@@ -428,7 +499,7 @@ export default function Remittances(): JSX.Element {
         </div>
       )}
 
-      {/* ── Reconciliation Report Modal ─────────────────────────────────────────── */}
+      {/* Reconciliation Report Modal */}
       {showReport && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowReport(null)}>
           <div className="modal">
@@ -438,20 +509,20 @@ export default function Remittances(): JSX.Element {
             </div>
             <div className="modal-body">
               <div style={{ background: 'var(--card-border)', padding: 16, borderRadius: 'var(--radius-md)' }}>
-                <div style={{ fontSize: 14, marginBottom: 8 }}><span className="bold">Period:</span> {showReport.remittancePeriod}</div>
+                <div style={{ fontSize: 14, marginBottom: 8 }}><span className="bold">Period:</span> {formatPeriod(showReport.remittancePeriod)}</div>
                 <div style={{ fontSize: 14, marginBottom: 8 }}><span className="bold">Status:</span> <span className="badge badge-green">{showReport.status}</span></div>
                 <div style={{ fontSize: 14, marginBottom: 8 }}><span className="bold">Headcount:</span> {showReport.reconciledCount} / {showReport.expectedCount} Processed</div>
                 <div style={{ fontSize: 14 }}><span className="bold">Amount:</span> {formatINR(showReport.totalReconciledAmount)} / {formatINR(showReport.totalExpectedAmount)} Processed</div>
               </div>
             </div>
             <div className="modal-foot">
-              <button className="btn btn-outline" onClick={() => setShowReport(null)}>Close</button>
+              <div className="btn btn-outline" onClick={() => setShowReport(null)}>Close</div>
             </div>
           </div>
         </div>
       )}
 
-      {/* ── Member Remittances Lookup ───────────────────────────────────────────── */}
+      {/* Member Remittances Lookup */}
       {showMemberRemit && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowMemberRemit(false)}>
           <div className="modal" style={{ maxWidth: 760 }}>
@@ -482,7 +553,7 @@ export default function Remittances(): JSX.Element {
                         ? <tr><td colSpan={5} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>Select a member and click Fetch</td></tr>
                         : memberRemittances.map((r, index) => (
                           <tr key={r.remittanceId || r.contributionId || index}>
-                            <td className="bold">{r.remittancePeriod || r.period}</td>
+                            <td className="bold">{formatPeriod(r.remittancePeriod || r.period)}</td>
                             <td style={{ textAlign: 'right' }} className="amount">{formatINR(r.employeeAmount || r.totalEmployeeShare || 0)}</td>
                             <td style={{ textAlign: 'right' }} className="amount">{formatINR(r.employerAmount || r.totalEmployerShare || 0)}</td>
                             <td className="amount" style={{ textAlign: 'right', color: 'var(--primary)', fontWeight: 600 } as React.CSSProperties}>{formatINR(r.pensionAmount || r.totalPensionAmount || 0)}</td>
@@ -501,7 +572,7 @@ export default function Remittances(): JSX.Element {
         </div>
       )}
 
-      {/* ── Employer Defaulter Summary Modal ───────────────────────────────────── */}
+      {/* Employer Defaulter Summary Modal */}
       {showDefaulterSummary && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowDefaulterSummary(null)}>
           <div className="modal">
@@ -517,7 +588,9 @@ export default function Remittances(): JSX.Element {
                   {Object.entries(defaulterSummaryData).map(([k, v]) => (
                     <div key={k} style={{ padding: 12, background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--card-border)' }}>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>{k.replace(/([A-Z])/g, ' $1').trim()}</div>
-                      <div style={{ fontWeight: 600 }}>{typeof v === 'number' ? formatINR(v) : String(v)}</div>
+                      <div style={{ fontWeight: 600 }}>
+                        {k === 'lastRemittancePeriod' ? formatPeriod(String(v)) : (typeof v === 'number' ? formatINR(v) : String(v))}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -529,7 +602,8 @@ export default function Remittances(): JSX.Element {
           </div>
         </div>
       )}
-      {/* ── Shortfall Requests Modal ───────────────────────────────────── */}
+      
+      {/* Shortfall Requests Modal */}
       {showShortfalls && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowShortfalls(false)}>
           <div className="modal" style={{ maxWidth: 900 }}>
@@ -551,7 +625,7 @@ export default function Remittances(): JSX.Element {
                         : shortfallRequests.map(s => (
                           <tr key={s.shortfallRequestId}>
                             <td className="bold">{s.memberName}</td>
-                            <td>{s.period}</td>
+                            <td>{formatPeriod(s.period)}</td>
                             <td>{s.employerName}</td>
                             <td style={{ textAlign: 'right' }} className="amount">{formatINR(s.totalAmount)}</td>
                             <td style={{ maxWidth: 240 }}>{s.reason}</td>
@@ -580,12 +654,12 @@ export default function Remittances(): JSX.Element {
         </div>
       )}
 
-      {/* ── Resolve Shortfall Modal ───────────────────────────────────── */}
+      {/* Resolve Shortfall Modal */}
       {resolveTarget && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setResolveTarget(null)}>
           <div className="modal">
             <div className="modal-head">
-              <span className="modal-title">Resolve Shortfall — {resolveTarget.memberName} ({resolveTarget.period})</span>
+              <span className="modal-title">Resolve Shortfall — {resolveTarget.memberName} ({formatPeriod(resolveTarget.period)})</span>
               <button className="icon-btn" onClick={() => setResolveTarget(null)}><CloseIcon /></button>
             </div>
             <form onSubmit={handleResolve}>
@@ -631,12 +705,12 @@ export default function Remittances(): JSX.Element {
         </div>
       )}
 
-      {/* ── Reject Shortfall Modal ───────────────────────────────────── */}
+      {/* Reject Shortfall Modal */}
       {rejectTarget && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setRejectTarget(null)}>
           <div className="modal">
             <div className="modal-head">
-              <span className="modal-title">Reject Shortfall — {rejectTarget.memberName} ({rejectTarget.period})</span>
+              <span className="modal-title">Reject Shortfall — {rejectTarget.memberName} ({formatPeriod(rejectTarget.period)})</span>
               <button className="icon-btn" onClick={() => setRejectTarget(null)}><CloseIcon /></button>
             </div>
             <form onSubmit={handleReject}>

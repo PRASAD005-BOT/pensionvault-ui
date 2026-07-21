@@ -29,6 +29,25 @@ interface CorpusForm {
   managementExpenses: string | number;
 }
 
+// FORCEFULLY DROPPED THE RENDERING MATRIX DOWN BY CHANGING THE Y TRANSLATION
+const CustomXAxisTick = (props: any) => {
+  const { x, y, payload } = props;
+  const words = payload.value.split(' ');
+  
+  return (
+    // y + 15 forcefully drops the starting anchor point of the entire word block
+    <g transform={`translate(${x},${y + 15})`}>
+      <text x={0} y={0} textAnchor="middle" fill="var(--text-muted)" fontSize={10}>
+        {words.map((word: string, index: number) => (
+          <tspan x={0} dy={index === 0 ? 0 : 12} key={index}>
+            {word}
+          </tspan>
+        ))}
+      </text>
+    </g>
+  );
+};
+
 export default function Investments(): JSX.Element {
   const { user } = useAuth();
   const [portfolios, setPortfolios] = useState<any[]>([]);
@@ -151,6 +170,8 @@ export default function Investments(): JSX.Element {
 
   const totalValue = (aggregatedPortfolios as any[]).reduce((s, p) => s + (p.currentValue || 0), 0);
 
+  const latestCorpus = corpus.length > 0 ? corpus[0] : null;
+
   return (
     <div className="page-body">
       <div className="page-header">
@@ -185,14 +206,22 @@ export default function Investments(): JSX.Element {
         ))}
       </div>
 
-      <div className="charts-grid" style={{ marginBottom: 24 }}>
-        <div className="chart-card">
+      <div className="charts-grid" style={{ marginBottom: 24, display: 'grid', gridTemplateColumns: '1.1fr 1.3fr', gap: 24 }}>
+        <div className="chart-card" style={{ margin: 0 }}>
           <div className="chart-title">Portfolio Allocation by Asset Class</div>
           <div className="chart-sub">Current market value (₹)</div>
           <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
+            {/* INVERTED BOTTOM CHART MARGIN FROM 10 TO 20 TO GAIN LOWER CONTAINER SPACE FOR TEXT WRAP */}
+            <BarChart data={chartData} margin={{ top: 4, right: 4, bottom: 20, left: 10 }}>
               <CartesianGrid stroke="var(--card-border)" strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
+              <XAxis 
+                dataKey="name" 
+                axisLine={false} 
+                tickLine={false} 
+                interval={0}
+                tick={<CustomXAxisTick />}
+                height={55}
+              />
               <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} tickFormatter={v => `₹${(v / 100000).toFixed(0)}L`} width={48} />
               <Tooltip formatter={(v: number) => formatINR(v)} contentStyle={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: 6, fontSize: 12 }} />
               <Bar dataKey="value" radius={[4, 4, 0, 0]}>
@@ -202,21 +231,49 @@ export default function Investments(): JSX.Element {
           </ResponsiveContainer>
         </div>
 
-        {/* Corpus Table */}
-        <div className="table-card" style={{ marginBottom: 0 }}>
-          <div className="table-header"><span className="table-title">Fund Corpus Records</span></div>
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th>Date</th><th style={{ textAlign: 'right' }}>Opening (₹)</th><th style={{ textAlign: 'right' }}>Closing (₹)</th><th>Status</th>{isInvestmentOfficer && <th>Action</th>}</tr></thead>
+        {/* Optimized Fund Corpus Card View */}
+        <div className="table-card" style={{ margin: 0, padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div>
+            <span className="table-title" style={{ fontSize: 16, fontWeight: 600, display: 'block' }}>Fund Corpus Records</span>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Overall system value balances timeline</span>
+          </div>
+          
+          {/* Quick Metrics KPI Layout Context */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div style={{ padding: 12, borderRadius: 8, background: 'rgba(0,0,0,0.02)', borderLeft: '3px solid var(--text-muted)' }}>
+              <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Latest Opening</div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', marginTop: 4, fontFamily: 'monospace' }}>
+                {latestCorpus ? formatINR(latestCorpus.openingCorpus) : '₹0'}
+              </div>
+            </div>
+            <div style={{ padding: 12, borderRadius: 8, background: 'rgba(34,197,94,0.05)', borderLeft: '3px solid var(--success)' }}>
+              <div style={{ fontSize: 10, color: 'var(--success)', textTransform: 'uppercase', fontWeight: 600 }}>Latest Closing</div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--success)', marginTop: 4, fontFamily: 'monospace' }}>
+                {latestCorpus ? formatINR(latestCorpus.closingCorpus) : '₹0'}
+              </div>
+            </div>
+          </div>
+
+          <div className="table-wrap" style={{ overflowX: 'auto', width: '100%' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ borderBottom: '2px solid var(--card-border)' }}>
+                  <th style={{ textAlign: 'left', padding: '8px 4px', fontSize: 11, color: 'var(--text-muted)' }}>Date</th>
+                  <th style={{ textAlign: 'right', padding: '8px 4px', fontSize: 11, color: 'var(--text-muted)' }}>Opening</th>
+                  <th style={{ textAlign: 'right', padding: '8px 4px', fontSize: 11, color: 'var(--text-muted)' }}>Closing</th>
+                  <th style={{ textAlign: 'center', padding: '8px 4px', fontSize: 11, color: 'var(--text-muted)' }}>Status</th>
+                  {isInvestmentOfficer && <th style={{ textAlign: 'center', padding: '8px 4px', fontSize: 11, color: 'var(--text-muted)' }}>Action</th>}
+                </tr>
+              </thead>
               <tbody>
                 {corpus.slice(0, 8).map(c => (
-                  <tr key={c.corpusId}>
-                    <td>{formatDate(c.recordDate)}</td>
-                    <td style={{ textAlign: 'right' }} className="amount">{formatINR(c.openingCorpus)}</td>
-                    <td style={{ textAlign: 'right' }} className="amount amount-positive">{formatINR(c.closingCorpus)}</td>
-                    <td><span className={`badge ${c.isFinalised ? 'badge-green' : 'badge-amber'}`}>{c.isFinalised ? 'Finalised' : 'Draft'}</span></td>
+                  <tr key={c.corpusId} style={{ borderBottom: '1px solid var(--card-border)' }}>
+                    <td style={{ padding: '12px 4px', fontSize: 13, whiteSpace: 'nowrap', fontWeight: 500 }}>{formatDate(c.recordDate)}</td>
+                    <td style={{ textAlign: 'right', padding: '12px 4px', fontSize: 13, fontFamily: 'monospace', color: 'var(--text-secondary)' }}>{formatINR(c.openingCorpus)}</td>
+                    <td style={{ textAlign: 'right', padding: '12px 4px', fontSize: 13, fontFamily: 'monospace', fontWeight: 600, color: 'var(--success)' }}>{formatINR(c.closingCorpus)}</td>
+                    <td style={{ textAlign: 'center', padding: '12px 4px' }}><span className={`badge ${c.isFinalised ? 'badge-green' : 'badge-amber'}`}>{c.isFinalised ? 'Finalised' : 'Draft'}</span></td>
                     {isInvestmentOfficer && (
-                      <td>
+                      <td style={{ textAlign: 'center', padding: '12px 4px' }}>
                         {!c.isFinalised && (
                           <button className="btn btn-sm btn-success" onClick={() => setFinaliseModal(c)}>Finalise</button>
                         )}
@@ -224,7 +281,7 @@ export default function Investments(): JSX.Element {
                     )}
                   </tr>
                 ))}
-                {corpus.length === 0 && <tr><td colSpan={5} style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No records</td></tr>}
+                {corpus.length === 0 && <tr><td colSpan={5} style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)', fontSize: 13 }}>No records</td></tr>}
               </tbody>
             </table>
           </div>

@@ -1,12 +1,7 @@
 {
   "ExpandedNodes": [
-    "",
-    "\\pensionvault-ui",
-    "\\pensionvault-ui\\public",
-    "\\pensionvault-ui\\src",
-    "\\pensionvault-ui\\src\\components",
-    "\\pensionvault-ui\\src\\pages"
+    ""
   ],
-  "SelectedNode": "\\pensionvault-ui\\tsconfig.json",
+  "SelectedNode": "\\public",
   "PreviewInSolutionExplorer": false
 }
