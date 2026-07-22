@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import api, { formatINR, formatDate } from '../api';
 import { useAuth } from '../context';
 import { Member, Employer, FundAccount, MemberContribution, LedgerEntry, Claim } from '../types';
 
 const CloseIcon = (): JSX.Element => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
   </svg>
 );
@@ -67,10 +68,13 @@ export default function Members(): JSX.Element {
   const [employerReps, setEmployerReps] = useState<any[]>([]);
   const [repsLoading, setRepsLoading] = useState<boolean>(false);
 
-  // HELPER: Filter out inactive employers so they do not show in dropdowns
+  // STRICT FILTER: Deactivated/Deregistered employers are completely excluded from dropdown selection
   const activeEmployers = employers.filter(emp => {
     if (typeof (emp as any).isActive === 'boolean') return (emp as any).isActive;
-    if (emp.status) return emp.status === 'Active' || (emp.status as any) === 0;
+    if (emp.status !== undefined && emp.status !== null) {
+      const s = String(emp.status).trim().toLowerCase();
+      return s === 'active' || s === '0';
+    }
     return true;
   });
 
@@ -112,14 +116,13 @@ export default function Members(): JSX.Element {
     try {
       const [m, e] = await Promise.all([
         user?.role === 'Member' ? api.get('/api/members/me').then(r => ({ data: [r.data] })) : api.get('/api/members'),
-        user?.role === 'Employer' ? api.get('/api/employers/me') : api.get('/api/employers')
+        user?.role === 'Employer' ? api.get('/api/employers/me') : api.get('/api/employers?activeOnly=true')
       ]);
       setMembers(m.data);
       const emps = user?.role === 'Employer' ? [e.data] : e.data;
-      setEmp(emps);
+      setEmp(Array.isArray(emps) ? emps : []);
       
-      // Auto-set employer only for logged-in Employer user role
-      if (user?.role === 'Employer' && emps.length > 0) {
+      if (user?.role === 'Employer' && Array.isArray(emps) && emps.length > 0) {
         setForm(f => ({ ...f, employerId: emps[0].employerId }));
       }
     } catch (err: any) {
@@ -202,7 +205,7 @@ export default function Members(): JSX.Element {
     setModalMode('create');
     setForm({ 
       ...emptyForm, 
-      employerId: user?.role === 'Employer' ? (activeEmployers[0]?.employerId || '') : '', // Blank for Admin to force selecting an employer
+      employerId: user?.role === 'Employer' ? (activeEmployers[0]?.employerId || '') : '',
       userId: generateUUID()
     });
     setModal(true);
@@ -360,15 +363,79 @@ export default function Members(): JSX.Element {
       </div>
 
       {/* Create / Edit / Approve / Self-Enroll Modal */}
-      {showModal && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setModal(false)}>
-          <div className="modal">
-            <div className="modal-head">
-              <span className="modal-title">{modalTitle}</span>
-              <button className="icon-btn" onClick={() => setModal(false)}><CloseIcon /></button>
+      {showModal && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setModal(false)}
+        >
+          <div 
+            className="modal"
+            style={{
+              width: '100%',
+              maxWidth: '560px',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden',
+              position: 'relative'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>{modalTitle}</span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setModal(false)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
+              </button>
             </div>
-            <form onSubmit={handleSave}>
-              <div className="modal-body">
+            <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+              <div 
+                className="modal-body"
+                style={{
+                  padding: '0 28px 20px 28px',
+                  overflowY: 'auto',
+                  flex: 1
+                }}
+              >
                 {error && <div className="login-error" style={{ marginBottom: 16 }}>{error}</div>}
                 {modalMode === 'approve' && (
                   <div style={{ padding: '12px 16px', background: 'rgba(59, 130, 246, 0.1)', border: '1px solid rgba(59, 130, 246, 0.2)', borderRadius: 8, marginBottom: 20 }}>
@@ -379,38 +446,38 @@ export default function Members(): JSX.Element {
                 )}
                 <div className="form-grid">
                   {modalMode === 'approve' && (
-                    <div className="form-group">
+                    <div className="form-group" style={{ marginBottom: 16 }}>
                       <label className="form-label">Membership Number *</label>
                       <input className="form-input" placeholder="e.g., PV-2026-00003" value={form.membershipNumber} onChange={e => setForm({ ...form, membershipNumber: e.target.value })} required />
                     </div>
                   )}
                   {modalMode !== 'approve' && (
                     <>
-                      <div className="form-group">
+                      <div className="form-group" style={{ marginBottom: 16 }}>
                         <label className="form-label">Full Name *</label>
                         <input className="form-input" placeholder="Full name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
                       </div>
-                      <div className="form-group">
+                      <div className="form-group" style={{ marginBottom: 16 }}>
                         <label className="form-label">Email Address *</label>
                         <input className="form-input" type="email" placeholder="e.g. employee@company.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} required />
                       </div>
                       {modalMode === 'create' && (
-                        <div className="form-group">
+                        <div className="form-group" style={{ marginBottom: 16 }}>
                           <label className="form-label">Membership Number *</label>
                           <input className="form-input" placeholder="e.g., PV-2026-00003" value={form.membershipNumber} onChange={e => setForm({ ...form, membershipNumber: e.target.value })} required />
                         </div>
                       )}
-                      <div className="form-group">
+                      <div className="form-group" style={{ marginBottom: 16 }}>
                         <label className="form-label">Date of Birth *</label>
                         <input className="form-input" type="date" value={form.dateOfBirth} onChange={e => setForm({ ...form, dateOfBirth: e.target.value })} required />
                       </div>
-                      <div className="form-group">
+                      <div className="form-group" style={{ marginBottom: 16 }}>
                         <label className="form-label">Gender</label>
                         <select className="form-input" value={form.gender} onChange={e => setForm({ ...form, gender: e.target.value })}>
                           <option>Male</option><option>Female</option><option>Other</option>
                         </select>
                       </div>
-                      <div className="form-group">
+                      <div className="form-group" style={{ marginBottom: 16 }}>
                         <label className="form-label">National ID / Reference</label>
                         <input className="form-input" maxLength={12} placeholder="AAAPK1234C" value={form.nationalIdRef} onChange={e => setForm({ ...form, nationalIdRef: e.target.value.slice(0, 12) })} />
                         <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>12-digit national ID or 10-character reference.</div>
@@ -418,8 +485,8 @@ export default function Members(): JSX.Element {
                     </>
                   )}
                   
-                  {/* FILTERED EMPLOYER DROPDOWN WITH DEFAULT PLACEHOLDER */}
-                  <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                  {/* FILTERED EMPLOYER DROPDOWN */}
+                  <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 16 }}>
                     <label className="form-label">Employer *</label>
                     <select className="form-input" value={form.employerId} onChange={e => setForm({ ...form, employerId: e.target.value })} required disabled={user?.role === 'Employer'}>
                       <option value="">Select corporation</option>
@@ -430,13 +497,13 @@ export default function Members(): JSX.Element {
                   </div>
 
                   {modalMode !== 'approve' && (
-                    <div className="form-group">
+                    <div className="form-group" style={{ marginBottom: 16 }}>
                       <label className="form-label">Joining Date *</label>
                       <input className="form-input" type="date" value={form.joiningDate} onChange={e => setForm({ ...form, joiningDate: e.target.value })} required />
                     </div>
                   )}
                   {modalMode === 'create' && form.employerId && (
-                    <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                    <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 16 }}>
                       <label className="form-label">Employer Info / Portal Details</label>
                       <div style={{
                         background: 'var(--card-bg, #fff)',
@@ -502,7 +569,15 @@ export default function Members(): JSX.Element {
                   )}
                 </div>
               </div>
-              <div className="modal-foot">
+              <div 
+                className="modal-foot"
+                style={{
+                  padding: '16px 28px 24px 28px',
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '12px'
+                }}
+              >
                 <button type="button" className="btn btn-outline" onClick={() => setModal(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={saving}>
                   {saving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : modalTitle}
@@ -510,18 +585,75 @@ export default function Members(): JSX.Element {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Member Detail Modal */}
-      {detailMember && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setDetail(null)}>
-          <div className="modal" style={{ maxWidth: 720 }}>
-            <div className="modal-head">
-              <span className="modal-title">Member Detail — {detailMember.name}</span>
-              <button className="icon-btn" onClick={() => setDetail(null)}><CloseIcon /></button>
+      {detailMember && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setDetail(null)}
+        >
+          <div 
+            className="modal" 
+            style={{ 
+              maxWidth: '720px',
+              width: '100%',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>Member Detail — {detailMember.name}</span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setDetail(null)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
+              </button>
             </div>
-            <div className="modal-body">
+            <div className="modal-body" style={{ padding: '0 28px 20px 28px', overflowY: 'auto', flex: 1 }}>
               {/* Member Info */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20, padding: 16, background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--card-border)' }}>
                 <div><div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>Membership Number</div><div className="mono" style={{ fontWeight: 600 }}>{detailMember.membershipNumber}</div></div>
@@ -625,11 +757,20 @@ export default function Members(): JSX.Element {
                 </>
               )}
             </div>
-            <div className="modal-foot">
+            <div 
+              className="modal-foot"
+              style={{
+                padding: '16px 28px 24px 28px',
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '12px'
+              }}
+            >
               <button className="btn btn-outline" onClick={() => setDetail(null)}>Close</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

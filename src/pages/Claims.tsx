@@ -1,7 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import api, { formatINR, formatDate } from '../api';
 import { useAuth } from '../context';
 import { Claim, Member } from '../types';
+
+const CloseIcon = (): JSX.Element => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+);
 
 interface StatusBadgeProps { s: string; }
 function StatusBadge({ s }: StatusBadgeProps): JSX.Element {
@@ -174,26 +181,91 @@ export default function Claims(): JSX.Element {
         )}
       </div>
 
-      {showModal && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setModal(false)}>
-          <div className="modal">
-            <div className="modal-head">
-              <span className="modal-title">Submit New Claim</span>
-              <button className="icon-btn" onClick={() => setModal(false)}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      {/* New Claim Modal */}
+      {showModal && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setModal(false)}
+        >
+          <div 
+            className="modal" 
+            style={{ 
+              width: '100%',
+              maxWidth: '560px', 
+              maxHeight: '90vh',
+              display: 'flex', 
+              flexDirection: 'column',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden',
+              position: 'relative'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>Submit New Claim</span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setModal(false)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
               </button>
             </div>
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body">
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+              <div 
+                className="modal-body"
+                style={{
+                  padding: '0 28px 20px 28px',
+                  overflowY: 'auto',
+                  flex: 1
+                }}
+              >
                 {formErr && <div className="login-error" style={{ marginBottom: 16 }}>{formErr}</div>}
-                <div className="form-group">
+                
+                <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Member *</label>
                   <select className="form-input" value={form.memberId} onChange={e => setForm({ ...form, memberId: e.target.value })} required>
                     <option value="">Select member</option>
                     {members.map(m => <option key={m.memberId} value={m.memberId}>{m.name} — {m.membershipNumber}</option>)}
                   </select>
                 </div>
-                <div className="form-group">
+
+                <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Claim Type *</label>
                   <select className="form-input" value={form.claimType} onChange={e => setForm({ ...form, claimType: e.target.value })}>
                     <option value="PartialWithdrawal">Partial Withdrawal</option>
@@ -201,22 +273,34 @@ export default function Claims(): JSX.Element {
                     <option value="Resignation">Resignation</option>
                   </select>
                 </div>
-                <div className="form-group">
+
+                <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Amount (₹) *</label>
                   <input type="number" className="form-input" required placeholder="Amount to claim" value={form.eligibleAmount} onChange={e => setForm({ ...form, eligibleAmount: e.target.value })} />
                 </div>
-                <div className="form-group">
+
+                <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Remarks</label>
                   <input className="form-input" placeholder="Optional remarks" value={form.remarks} onChange={e => setForm({ ...form, remarks: e.target.value })} />
                 </div>
               </div>
-              <div className="modal-foot">
+
+              <div 
+                className="modal-foot"
+                style={{
+                  padding: '16px 28px 24px 28px',
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '12px'
+                }}
+              >
                 <button type="button" className="btn btn-outline" onClick={() => setModal(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary">Submit Claim</button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

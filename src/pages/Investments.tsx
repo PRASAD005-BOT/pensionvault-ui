@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from 'recharts';
 import api, { formatINR, formatDate } from '../api';
 import { useAuth } from '../context';
@@ -29,13 +30,11 @@ interface CorpusForm {
   managementExpenses: string | number;
 }
 
-// FORCEFULLY DROPPED THE RENDERING MATRIX DOWN BY CHANGING THE Y TRANSLATION
 const CustomXAxisTick = (props: any) => {
   const { x, y, payload } = props;
   const words = payload.value.split(' ');
   
   return (
-    // y + 15 forcefully drops the starting anchor point of the entire word block
     <g transform={`translate(${x},${y + 15})`}>
       <text x={0} y={0} textAnchor="middle" fill="var(--text-muted)" fontSize={10}>
         {words.map((word: string, index: number) => (
@@ -73,10 +72,18 @@ export default function Investments(): JSX.Element {
         api.get('/api/corpus'),
         api.get('/api/schemes').catch(() => ({ data: [] }))
       ]);
-      setPortfolios(p.data); setCorpus(c.data); setSchemes(s.data);
+      setPortfolios(p.data); 
+      
+      const mappedCorpus = (c.data || []).map((item: any) => ({
+        ...item,
+        isFinalised: String(item.status).toLowerCase() === 'finalised' || Number(item.status) === 1 || Boolean(item.isFinalised)
+      }));
+      setCorpus(mappedCorpus);
+      
+      setSchemes(s.data);
     } finally { setLoading(false); }
   };
-  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, []);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(''); 
@@ -137,8 +144,18 @@ export default function Investments(): JSX.Element {
     setSaving(true);
     try {
       await api.post(`/api/corpus/${corpusId}/finalise`);
+      setErr('');
       setFinaliseModal(null);
-      load();
+      
+      setCorpus(prevCorpus =>
+        prevCorpus.map(item =>
+          item.corpusId === corpusId
+            ? { ...item, status: 'Finalised', isFinalised: true }
+            : item
+        )
+      );
+
+      await load();
     } catch (er: any) { setErr(er.response?.data?.message || 'Failed to finalise.'); }
     finally { setSaving(false); }
   };
@@ -206,77 +223,103 @@ export default function Investments(): JSX.Element {
         ))}
       </div>
 
-      <div className="charts-grid" style={{ marginBottom: 24, display: 'grid', gridTemplateColumns: '1.1fr 1.3fr', gap: 24 }}>
-        <div className="chart-card" style={{ margin: 0 }}>
-          <div className="chart-title">Portfolio Allocation by Asset Class</div>
-          <div className="chart-sub">Current market value (₹)</div>
-          <ResponsiveContainer width="100%" height={220}>
-            {/* INVERTED BOTTOM CHART MARGIN FROM 10 TO 20 TO GAIN LOWER CONTAINER SPACE FOR TEXT WRAP */}
-            <BarChart data={chartData} margin={{ top: 4, right: 4, bottom: 20, left: 10 }}>
-              <CartesianGrid stroke="var(--card-border)" strokeDasharray="3 3" vertical={false} />
-              <XAxis 
-                dataKey="name" 
-                axisLine={false} 
-                tickLine={false} 
-                interval={0}
-                tick={<CustomXAxisTick />}
-                height={55}
-              />
-              <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} tickFormatter={v => `₹${(v / 100000).toFixed(0)}L`} width={48} />
-              <Tooltip formatter={(v: number) => formatINR(v)} contentStyle={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: 6, fontSize: 12 }} />
-              <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-                {chartData.map((d, i) => <Cell key={i} fill={d.color} />)}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+      {/* Grid aligned stretch so both cards stay equal size */}
+      <div className="charts-grid" style={{ marginBottom: 24, display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 24, alignItems: 'stretch' }}>
+        <div className="chart-card" style={{ margin: 0, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+          <div>
+            <div className="chart-title">Portfolio Allocation by Asset Class</div>
+            <div className="chart-sub">Current market value (₹)</div>
+          </div>
+          <div style={{ flex: 1, minHeight: 280, marginTop: 12 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} margin={{ top: 10, right: 4, bottom: 20, left: 10 }}>
+                <CartesianGrid stroke="var(--card-border)" strokeDasharray="3 3" vertical={false} />
+                <XAxis 
+                  dataKey="name" 
+                  axisLine={false} 
+                  tickLine={false} 
+                  interval={0}
+                  tick={<CustomXAxisTick />}
+                  height={55}
+                />
+                <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} tickFormatter={v => `₹${(v / 100000).toFixed(0)}L`} width={48} />
+                <Tooltip formatter={(v: number) => formatINR(v)} contentStyle={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: 6, fontSize: 12 }} />
+                <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                  {chartData.map((d, i) => <Cell key={i} fill={d.color} />)}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
 
-        {/* Optimized Fund Corpus Card View */}
+        {/* WIDER FUND CORPUS CARD VIEW WITH SCROLLABLE TABLE BODY */}
         <div className="table-card" style={{ margin: 0, padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
             <span className="table-title" style={{ fontSize: 16, fontWeight: 600, display: 'block' }}>Fund Corpus Records</span>
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Overall system value balances timeline</span>
           </div>
           
-          {/* Quick Metrics KPI Layout Context */}
+          {/* KPI Display */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div style={{ padding: 12, borderRadius: 8, background: 'rgba(0,0,0,0.02)', borderLeft: '3px solid var(--text-muted)' }}>
               <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Latest Opening</div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', marginTop: 4, fontFamily: 'monospace' }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', marginTop: 4, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                 {latestCorpus ? formatINR(latestCorpus.openingCorpus) : '₹0'}
               </div>
             </div>
             <div style={{ padding: 12, borderRadius: 8, background: 'rgba(34,197,94,0.05)', borderLeft: '3px solid var(--success)' }}>
               <div style={{ fontSize: 10, color: 'var(--success)', textTransform: 'uppercase', fontWeight: 600 }}>Latest Closing</div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--success)', marginTop: 4, fontFamily: 'monospace' }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--success)', marginTop: 4, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                 {latestCorpus ? formatINR(latestCorpus.closingCorpus) : '₹0'}
               </div>
             </div>
           </div>
 
-          <div className="table-wrap" style={{ overflowX: 'auto', width: '100%' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
+          {/* SCROLLABLE TABLE CONTAINER FOR CORPUS RECORDS BLOCK */}
+          <div className="table-wrap" style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: '250px', width: '100%' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'auto' }}>
+              <thead style={{ position: 'sticky', top: 0, background: 'var(--card-bg)', zIndex: 1 }}>
                 <tr style={{ borderBottom: '2px solid var(--card-border)' }}>
-                  <th style={{ textAlign: 'left', padding: '8px 4px', fontSize: 11, color: 'var(--text-muted)' }}>Date</th>
-                  <th style={{ textAlign: 'right', padding: '8px 4px', fontSize: 11, color: 'var(--text-muted)' }}>Opening</th>
-                  <th style={{ textAlign: 'right', padding: '8px 4px', fontSize: 11, color: 'var(--text-muted)' }}>Closing</th>
-                  <th style={{ textAlign: 'center', padding: '8px 4px', fontSize: 11, color: 'var(--text-muted)' }}>Status</th>
-                  {isInvestmentOfficer && <th style={{ textAlign: 'center', padding: '8px 4px', fontSize: 11, color: 'var(--text-muted)' }}>Action</th>}
+                  <th style={{ textAlign: 'left', padding: '8px 6px', fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>Date</th>
+                  <th style={{ textAlign: 'right', padding: '8px 8px', fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>Opening</th>
+                  <th style={{ textAlign: 'right', padding: '8px 8px', fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>Closing</th>
+                  <th style={{ textAlign: 'center', padding: '8px 6px', fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>Status</th>
+                  {isInvestmentOfficer && <th style={{ textAlign: 'center', padding: '8px 6px', fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>Action</th>}
                 </tr>
               </thead>
               <tbody>
-                {corpus.slice(0, 8).map(c => (
+                {corpus.map(c => (
                   <tr key={c.corpusId} style={{ borderBottom: '1px solid var(--card-border)' }}>
-                    <td style={{ padding: '12px 4px', fontSize: 13, whiteSpace: 'nowrap', fontWeight: 500 }}>{formatDate(c.recordDate)}</td>
-                    <td style={{ textAlign: 'right', padding: '12px 4px', fontSize: 13, fontFamily: 'monospace', color: 'var(--text-secondary)' }}>{formatINR(c.openingCorpus)}</td>
-                    <td style={{ textAlign: 'right', padding: '12px 4px', fontSize: 13, fontFamily: 'monospace', fontWeight: 600, color: 'var(--success)' }}>{formatINR(c.closingCorpus)}</td>
-                    <td style={{ textAlign: 'center', padding: '12px 4px' }}><span className={`badge ${c.isFinalised ? 'badge-green' : 'badge-amber'}`}>{c.isFinalised ? 'Finalised' : 'Draft'}</span></td>
+                    <td style={{ padding: '12px 6px', fontSize: 13, whiteSpace: 'nowrap', fontWeight: 500 }}>{formatDate(c.recordDate)}</td>
+                    <td style={{ textAlign: 'right', padding: '12px 8px', fontSize: 13, fontFamily: 'monospace', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{formatINR(c.openingCorpus)}</td>
+                    <td style={{ textAlign: 'right', padding: '12px 8px', fontSize: 13, fontFamily: 'monospace', fontWeight: 600, color: 'var(--success)', whiteSpace: 'nowrap' }}>{formatINR(c.closingCorpus)}</td>
+                    <td style={{ textAlign: 'center', padding: '12px 6px', whiteSpace: 'nowrap' }}><span className={`badge ${c.isFinalised ? 'badge-green' : 'badge-amber'}`}>{c.isFinalised ? 'Finalised' : 'Draft'}</span></td>
                     {isInvestmentOfficer && (
-                      <td style={{ textAlign: 'center', padding: '12px 4px' }}>
-                        {!c.isFinalised && (
-                          <button className="btn btn-sm btn-success" onClick={() => setFinaliseModal(c)}>Finalise</button>
-                        )}
+                      <td style={{ textAlign: 'center', padding: '12px 6px', whiteSpace: 'nowrap' }}>
+                        <button
+                          className="btn btn-sm"
+                          onClick={() => {
+                            setErr('');
+                            if (c.isFinalised) {
+                              setFinaliseModal(c);
+                              setErr('The corpus record is already finalised');
+                            } else {
+                              setFinaliseModal(c);
+                            }
+                          }}
+                          style={{
+                            backgroundColor: c.isFinalised ? 'var(--card-border, #374151)' : 'rgba(34, 197, 94, 0.1)',
+                            color: c.isFinalised ? 'var(--text-muted, #9ca3af)' : '#16a34a',
+                            border: 'none',
+                            fontWeight: 500,
+                            padding: '4px 12px',
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease'
+                          }}
+                        >
+                          Finalise
+                        </button>
                       </td>
                     )}
                   </tr>
@@ -323,8 +366,8 @@ export default function Investments(): JSX.Element {
           </table>
         </div>
       </div>
-
-      {/* Add/Edit Portfolio Modal */}
+{/* 
+      { Add/Edit Portfolio Modal }
       {showModal && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setModal(false)}>
           <div className="modal">
@@ -381,9 +424,138 @@ export default function Investments(): JSX.Element {
             </form>
           </div>
         </div>
-      )}
+      )} */}
 
-      {/* Add Corpus Modal */}
+
+      {/* Add/Edit Portfolio Modal */}
+{showModal && createPortal(
+  <div 
+    className="modal-overlay" 
+    style={{
+      position: 'fixed',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      width: '100vw',
+      height: '100vh',
+      backgroundColor: 'rgba(0, 0, 0, 0.5)',
+      display: 'flex',
+      justifyContent: 'center',
+      alignItems: 'center',
+      zIndex: 999999,
+      padding: '20px',
+      boxSizing: 'border-box'
+    }}
+    onClick={e => e.target === e.currentTarget && setModal(false)}
+  >
+    <div 
+      className="modal"
+      style={{
+        width: '100%',
+        maxWidth: '520px',
+        maxHeight: '90vh',
+        display: 'flex',
+        flexDirection: 'column',
+        backgroundColor: 'var(--card-bg, #ffffff)',
+        borderRadius: '12px',
+        boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)',
+        overflow: 'hidden',
+        position: 'relative'
+      }}
+    >
+      <div 
+        className="modal-head" 
+        style={{ 
+          padding: '20px 24px', 
+          borderBottom: '1px solid var(--card-border, #e5e7eb)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center'
+        }}
+      >
+        <span className="modal-title" style={{ fontSize: '18px', fontWeight: 600 }}>
+          {editPortfolio ? 'Edit Investment' : 'Add Investment'}
+        </span>
+        <button className="icon-btn" onClick={() => setModal(false)}><CloseIcon /></button>
+      </div>
+
+      <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+        <div 
+          className="modal-body"
+          style={{
+            padding: '20px 24px',
+            overflowY: 'auto',
+            flex: 1
+          }}
+        >
+          {err && <div className="login-error" style={{ marginBottom: 16 }}>{err}</div>}
+          
+          <div className="form-group" style={{ marginBottom: 16 }}>
+            <label className="form-label">Scheme *</label>
+            <select className="form-input" value={form.schemeId} onChange={e => setForm({ ...form, schemeId: e.target.value })}>
+              <option value="">Auto-select first scheme</option>
+              {schemes.map(s => <option key={s.schemeId} value={s.schemeId}>{s.schemeName}</option>)}
+            </select>
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 16 }}>
+            <label className="form-label">Asset Class *</label>
+            <select className="form-input" value={form.assetClass} onChange={e => setForm({ ...form, assetClass: e.target.value })}>
+              <option value="GovernmentSecurities">Government Securities</option>
+              <option value="CorporateBonds">Corporate Bonds</option>
+              <option value="Equity">Equity</option>
+              <option value="FixedDeposit">Fixed Deposit</option>
+              <option value="MoneyMarket">Money Market</option>
+              <option value="MutualFunds">Mutual Funds</option>
+            </select>
+          </div>
+
+          <div className="form-grid">
+            <div className="form-group" style={{ marginBottom: 16 }}>
+              <label className="form-label">Invested Value (₹) *</label>
+              <input className="form-input" type="number" min="0" step="0.01" value={String(form.investmentAmount)} onChange={e => setForm({ ...form, investmentAmount: e.target.value })} required />
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 16 }}>
+              <label className="form-label">Current Value (₹)</label>
+              <input className="form-input" type="number" min="0" step="0.01" value={String(form.currentValue)} onChange={e => setForm({ ...form, currentValue: e.target.value })} />
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 16 }}>
+              <label className="form-label">Yield Earned (₹)</label>
+              <input className="form-input" type="number" step="0.01" value={String(form.yieldEarned)} onChange={e => setForm({ ...form, yieldEarned: e.target.value })} />
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 16 }}>
+              <label className="form-label">Allocation % </label>
+              <input className="form-input" type="number" min="0" max="100" step="0.01" value={String(form.allocationPercent)} onChange={e => setForm({ ...form, allocationPercent: e.target.value })} />
+            </div>
+          </div>
+        </div>
+
+        <div 
+          className="modal-foot" 
+          style={{ 
+            padding: '16px 24px', 
+            borderTop: '1px solid var(--card-border, #e5e7eb)', 
+            display: 'flex', 
+            justifyContent: 'flex-end', 
+            gap: '12px' 
+          }}
+        >
+          <button type="button" className="btn btn-outline" onClick={() => setModal(false)}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            {saving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : editPortfolio ? 'Save Changes' : 'Add Investment'}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>,
+  document.body
+)}
+
+      {/* Add Corpus Modal
       {showCorpusModal && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setCorpusModal(false)}>
           <div className="modal">
@@ -427,28 +599,161 @@ export default function Investments(): JSX.Element {
             </form>
           </div>
         </div>
-      )}
+      )} */}
+
+
+      {/* Add Corpus Modal */}
+{/* Add Corpus Modal */}
+{showCorpusModal && createPortal(
+  <div 
+    className="modal-overlay" 
+    style={{
+      position: 'fixed',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      width: '100vw',
+      height: '100vh',
+      backgroundColor: 'rgba(0, 0, 0, 0.5)',
+      display: 'flex',
+      justifyContent: 'center',
+      alignItems: 'center',
+      zIndex: 999999,
+      padding: '20px',
+      boxSizing: 'border-box'
+    }}
+    onClick={e => e.target === e.currentTarget && setCorpusModal(false)}
+  >
+    <div 
+      className="modal"
+      style={{
+        width: '100%',
+        maxWidth: '520px',
+        maxHeight: '90vh',
+        display: 'flex',
+        flexDirection: 'column',
+        backgroundColor: 'var(--card-bg, #ffffff)',
+        borderRadius: '12px',
+        boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)',
+        overflow: 'hidden',
+        position: 'relative'
+      }}
+    >
+      <div 
+        className="modal-head" 
+        style={{ 
+          padding: '20px 24px', 
+          borderBottom: '1px solid var(--card-border, #e5e7eb)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center'
+        }}
+      >
+        <span className="modal-title" style={{ fontSize: '18px', fontWeight: 600 }}>Add Corpus Record</span>
+        <button className="icon-btn" onClick={() => setCorpusModal(false)}><CloseIcon /></button>
+      </div>
+
+      <form onSubmit={handleCorpusSave} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+        <div 
+          className="modal-body"
+          style={{
+            padding: '20px 24px',
+            overflowY: 'auto',
+            flex: 1
+          }}
+        >
+          {err && <div className="login-error" style={{ marginBottom: 16 }}>{err}</div>}
+          
+          <div className="form-group" style={{ marginBottom: 16 }}>
+            <label className="form-label">Scheme</label>
+            <select className="form-input" value={corpusForm.schemeId} onChange={e => setCorpusForm({ ...corpusForm, schemeId: e.target.value })}>
+              <option value="">Auto-select first scheme</option>
+              {schemes.map(s => <option key={s.schemeId} value={s.schemeId}>{s.schemeName}</option>)}
+            </select>
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 16 }}>
+            <label className="form-label">Total Contributions (₹) *</label>
+            <input className="form-input" type="number" min="0" step="0.01" value={String(corpusForm.totalContributions)} onChange={e => setCorpusForm({ ...corpusForm, totalContributions: e.target.value })} required />
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 16 }}>
+            <label className="form-label">Total Withdrawals (₹)</label>
+            <input className="form-input" type="number" min="0" step="0.01" value={String(corpusForm.totalWithdrawals)} onChange={e => setCorpusForm({ ...corpusForm, totalWithdrawals: e.target.value })} />
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 16 }}>
+            <label className="form-label">Investment Income (₹)</label>
+            <input className="form-input" type="number" min="0" step="0.01" value={String(corpusForm.investmentIncome)} onChange={e => setCorpusForm({ ...corpusForm, investmentIncome: e.target.value })} />
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 16 }}>
+            <label className="form-label">Management Expenses (₹)</label>
+            <input className="form-input" type="number" min="0" step="0.01" value={String(corpusForm.managementExpenses)} onChange={e => setCorpusForm({ ...corpusForm, managementExpenses: e.target.value })} />
+          </div>
+        </div>
+
+        <div 
+          className="modal-foot" 
+          style={{ 
+            padding: '16px 24px', 
+            borderTop: '1px solid var(--card-border, #e5e7eb)', 
+            display: 'flex', 
+            justifyContent: 'flex-end', 
+            gap: '12px' 
+          }}
+        >
+          <button type="button" className="btn btn-outline" onClick={() => setCorpusModal(false)}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            {saving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : 'Save Corpus'}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>,
+  document.body
+)}
 
       {/* Finalise Corpus Modal */}
       {showFinaliseModal && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setFinaliseModal(null)}>
-          <div className="modal" style={{ maxWidth: 420 }}>
+        <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) { setFinaliseModal(null); setErr(''); } }}>
+          <div className="modal" style={{ maxWidth: showFinaliseModal.isFinalised ? 380 : 420 }}>
             <div className="modal-head">
               <span className="modal-title">Finalise Corpus Record</span>
-              <button className="icon-btn" onClick={() => setFinaliseModal(null)}><CloseIcon /></button>
+              <button className="icon-btn" onClick={() => { setFinaliseModal(null); setErr(''); }}><CloseIcon /></button>
             </div>
-            <div className="modal-body">
-              <p style={{ margin: '10px 0', fontSize: 15, color: 'var(--text-secondary)' }}>
-                Finalise corpus record dated <strong>{formatDate(showFinaliseModal.recordDate)}</strong>?
-                This will lock the record and cannot be undone.
-              </p>
-            </div>
-            <div className="modal-foot">
-              <button className="btn btn-outline" onClick={() => setFinaliseModal(null)}>Cancel</button>
-              <button className="btn btn-primary" disabled={saving} onClick={() => handleFinalise(showFinaliseModal.corpusId)}>
-                {saving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : 'Yes, Finalise'}
-              </button>
-            </div>
+            {showFinaliseModal.isFinalised ? (
+              <div className="modal-body" style={{ padding: '20px 24px' }}>
+                <div style={{
+                  backgroundColor: '#fff1f2',
+                  border: '1px solid #fecdd3',
+                  color: '#e11d48',
+                  padding: '14px 16px',
+                  borderRadius: '10px',
+                  fontSize: '14px',
+                  fontWeight: '400'
+                }}>
+                  The corpus record is already finalised
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="modal-body">
+                  {err && <div className="login-error" style={{ marginBottom: 12 }}>{err}</div>}
+                  <p style={{ margin: '10px 0', fontSize: 15, color: 'var(--text-secondary)' }}>
+                    Finalise corpus record dated <strong>{formatDate(showFinaliseModal.recordDate)}</strong>?
+                    This will lock the record and cannot be undone.
+                  </p>
+                </div>
+                <div className="modal-foot">
+                  <button className="btn btn-outline" onClick={() => { setFinaliseModal(null); setErr(''); }}>Cancel</button>
+                  <button className="btn btn-primary" disabled={saving || showFinaliseModal.isFinalised} onClick={() => handleFinalise(showFinaliseModal.corpusId)}>
+                    {saving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : 'Yes, Finalise'}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

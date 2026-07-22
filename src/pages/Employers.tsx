@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import api from '../api';
 import { useAuth } from '../context';
 import { Employer } from '../types';
 
 const CloseIcon = (): JSX.Element => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
   </svg>
 );
@@ -22,8 +23,15 @@ interface EmployerForm {
 }
 
 const emptyForm: EmployerForm = {
-  employerCode: '', companyName: '', registrationNumber: '', industry: '',
-  remittanceFrequency: 0, contactEmail: '', contactPhone: '', portalJoinCode: '', status: 'Active',
+  employerCode: '', 
+  companyName: '', 
+  registrationNumber: '', 
+  industry: '',
+  remittanceFrequency: 0, 
+  contactEmail: '', 
+  contactPhone: '', 
+  portalJoinCode: '', 
+  status: 'Active',
 };
 
 export default function Employers(): JSX.Element {
@@ -46,17 +54,29 @@ export default function Employers(): JSX.Element {
 
   const load = () => {
     setLoading(true);
-    const endpoint = user?.role === 'Employer' ? '/api/employers/me' : '/api/employers';
+    const endpoint = user?.role === 'Employer' ? '/api/employers/me' : '/api/employers?activeOnly=false';
     api.get(endpoint)
-      .then(r => setEmployers(user?.role === 'Employer' ? [r.data] : r.data))
+      .then(r => {
+        const rawData = user?.role === 'Employer' ? [r.data] : r.data;
+        setEmployers(Array.isArray(rawData) ? rawData : []);
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   };
 
   useEffect(() => { load(); }, []);
 
+  const openAddEmployer = () => {
+    setError('');
+    setEditTarget(null);
+    setForm(emptyForm);
+    setModal(true);
+  };
+
   const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault(); setSaving(true); setError('');
+    e.preventDefault(); 
+    setSaving(true); 
+    setError('');
     try {
       const code = form.portalJoinCode || Math.floor(100000 + Math.random() * 900000).toString();
       const contactDetails = JSON.stringify({
@@ -65,15 +85,14 @@ export default function Employers(): JSX.Element {
         portalJoinCode: code
       });
 
-      // Map 'Deactive' UI option to 'Deregistered' expected by C# enum
       const backendStatus = form.status === 'Active' ? 'Active' : 'Deregistered';
       const freqString = Number(form.remittanceFrequency) === 1 ? 'Quarterly' : 'Monthly';
 
       if (editTarget) {
         await api.put(`/api/employers/${editTarget.employerId}`, {
-          companyName: form.companyName,
-          registrationNumber: form.registrationNumber,
-          industry: form.industry,
+          companyName: form.companyName.trim(),
+          registrationNumber: form.registrationNumber.trim(),
+          industry: form.industry.trim(),
           remittanceFrequency: freqString,
           contactDetails,
           status: backendStatus
@@ -81,13 +100,13 @@ export default function Employers(): JSX.Element {
       } else {
         const res = await api.post('/api/employers', {
           employerCode: form.employerCode.trim(),
-          companyName: form.companyName,
-          registrationNumber: form.registrationNumber,
-          industry: form.industry,
+          companyName: form.companyName.trim(),
+          registrationNumber: form.registrationNumber.trim(),
+          industry: form.industry.trim(),
           remittanceFrequency: freqString,
           contactDetails
         });
-        setSuccessMsg(`Employer registered successfully with Employer ID: ${res.data.employerCode}`);
+        setSuccessMsg(`Employer registered successfully with Employer ID: ${res.data.employerCode || res.data.employerId}`);
         setTimeout(() => setSuccessMsg(''), 8000);
       }
       setModal(false);
@@ -95,22 +114,14 @@ export default function Employers(): JSX.Element {
       setForm(emptyForm);
       load();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to save employer changes.');
-    } finally { setSaving(false); }
-  };
-
-  const handleApprove = async (emp: Employer) => {
-    try { await api.put(`/api/employers/${emp.employerId}/approve`); load(); }
-    catch (err: any) { setError(err.response?.data?.message || 'Failed to approve employer.'); }
-  };
-
-  const handleReject = async (emp: Employer) => {
-    if (!window.confirm(`Reject ${emp.companyName}'s registration? Their account will be deregistered.`)) return;
-    try { await api.put(`/api/employers/${emp.employerId}/reject`); load(); }
-    catch (err: any) { setError(err.response?.data?.message || 'Failed to reject employer.'); }
+      setError(err.response?.data?.message || 'Failed to save employer.');
+    } finally { 
+      setSaving(false); 
+    }
   };
 
   const openEdit = (emp: Employer) => {
+    setError('');
     setEditTarget(emp);
     let email = '';
     let phone = '';
@@ -127,7 +138,7 @@ export default function Employers(): JSX.Element {
     }
 
     const rawStatus = String((emp as any).status);
-    const isDeactive = rawStatus === 'Deregistered' || rawStatus === 'Deactive' || rawStatus === '2' || rawStatus === 'Defaulter' || rawStatus === 'Rejected';
+    const isDeactive = rawStatus === 'Deregistered' || rawStatus === 'Deactive' || rawStatus === '2' || rawStatus === 'Defaulter' || rawStatus === 'Disabled';
 
     const rawFreq = (emp as any).remittanceFrequency;
     const freqNum = typeof rawFreq === 'string' ? (rawFreq === 'Quarterly' ? 1 : 0) : Number(rawFreq ?? 0);
@@ -153,13 +164,16 @@ export default function Employers(): JSX.Element {
     try {
       const res = await api.get(`/api/employers/${emp.employerId}/remittances`);
       setEmpRemittances(Array.isArray(res.data) ? res.data : []);
-    } catch { setEmpRemittances([]); }
+    } catch { 
+      setEmpRemittances([]); 
+    }
     setRemitLoading(false);
   };
 
   const isEmployerActive = (s: string | number) => {
-    const str = String(s);
-    return str === 'Active' || str === '0';
+    if (s === null || s === undefined) return false;
+    const str = String(s).trim().toLowerCase();
+    return str === 'active' || str === '0';
   };
 
   const getFreqName = (f: string | number) => typeof f === 'number' ? { 0: 'Monthly', 1: 'Quarterly', 2: 'Annually' }[f] || f : f;
@@ -170,16 +184,15 @@ export default function Employers(): JSX.Element {
       const obj = JSON.parse(str);
       const filtered = { email: obj.email, phone: obj.phone };
       return Object.values(filtered).filter(Boolean).join(' • ');
+    } catch { 
+      return str; 
     }
-    catch { return str; }
   };
 
   const getFallbackCode = (guid: string) => {
     if (!guid) return '123456';
     let sum = 0;
-    for (let i = 0; i < guid.length; i++) {
-      sum += guid.charCodeAt(i);
-    }
+    for (let i = 0; i < guid.length; i++) sum += guid.charCodeAt(i);
     return String(100000 + (sum % 900000));
   };
 
@@ -201,7 +214,7 @@ export default function Employers(): JSX.Element {
           <div className="page-desc">Manage registered companies and entities</div>
         </div>
         {isAdmin && (
-          <button className="btn btn-primary" onClick={() => { setEditTarget(null); setForm(emptyForm); setModal(true); }}>
+          <button className="btn btn-primary" onClick={openAddEmployer}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             Add Employer
           </button>
@@ -214,7 +227,9 @@ export default function Employers(): JSX.Element {
         </div>
       )}
 
-      {loading ? <div style={{ padding: 80 }}><div className="spinner" /></div> : employers.length === 0 ? (
+      {loading ? (
+        <div style={{ padding: 80 }}><div className="spinner" /></div>
+      ) : employers.length === 0 ? (
         <div className="empty-state">
           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
           <p>No employers registered.</p>
@@ -258,18 +273,7 @@ export default function Employers(): JSX.Element {
                                 setCopiedId(emp.employerId);
                                 setTimeout(() => setCopiedId(null), 2000);
                               }}
-                              style={{
-                                background: 'transparent',
-                                border: 'none',
-                                color: copiedId === emp.employerId ? 'var(--success)' : 'var(--primary)',
-                                fontSize: 9,
-                                fontWeight: 'bold',
-                                padding: 0,
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 2
-                              }}
+                              style={{ background: 'transparent', border: 'none', color: copiedId === emp.employerId ? 'var(--success)' : 'var(--primary)', fontSize: 9, fontWeight: 'bold', padding: 0, cursor: 'pointer' }}
                             >
                               {copiedId === emp.employerId ? '✓ Copied!' : 'Copy'}
                             </button>
@@ -293,15 +297,7 @@ export default function Employers(): JSX.Element {
                                   setCopiedId(emp.employerId + '-code');
                                   setTimeout(() => setCopiedId(null), 2000);
                                 }}
-                                style={{
-                                  background: 'transparent',
-                                  border: 'none',
-                                  color: copiedId === emp.employerId + '-code' ? 'var(--success)' : 'var(--alert)',
-                                  fontSize: 9,
-                                  fontWeight: 'bold',
-                                  padding: 0,
-                                  cursor: 'pointer'
-                                }}
+                                style={{ background: 'transparent', border: 'none', color: copiedId === emp.employerId + '-code' ? 'var(--success)' : 'var(--alert)', fontSize: 9, fontWeight: 'bold', padding: 0, cursor: 'pointer' }}
                               >
                                 {copiedId === emp.employerId + '-code' ? '✓ Copied!' : 'Copy'}
                               </button>
@@ -321,12 +317,6 @@ export default function Employers(): JSX.Element {
                       </td>
                       <td>
                         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                          {isAdmin && String(emp.status) === 'Pending' && (
-                            <>
-                              <button className="btn btn-sm btn-primary" onClick={() => handleApprove(emp)}>Approve</button>
-                              <button className="btn btn-sm btn-outline" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={() => handleReject(emp)}>Reject</button>
-                            </>
-                          )}
                           <button className="btn btn-sm btn-outline" onClick={() => openRemittances(emp)}>Remittances</button>
                           {isAdmin && <button className="btn btn-sm btn-outline" onClick={() => openEdit(emp)}>Edit</button>}
                         </div>
@@ -340,18 +330,86 @@ export default function Employers(): JSX.Element {
         </div>
       )}
 
-      {/* Add / Edit Modal */}
-      {showModal && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setModal(false)}>
-          <div className="modal" style={{ maxWidth: 500, display: 'flex', flexDirection: 'column' }}>
-            <div className="modal-head">
-              <span className="modal-title">{editTarget ? 'Edit Employer' : 'Register Employer'}</span>
-              <button className="icon-btn" onClick={() => setModal(false)}><CloseIcon /></button>
+      {/* Add / Edit Employer Modal */}
+      {showModal && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)', // Flat dim without blur
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setModal(false)}
+        >
+          <div 
+            className="modal" 
+            style={{ 
+              width: '100%',
+              maxWidth: '560px', 
+              maxHeight: '90vh',
+              display: 'flex', 
+              flexDirection: 'column',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden',
+              position: 'relative'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>
+                {editTarget ? 'Edit Employer' : 'Register Employer'}
+              </span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setModal(false)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
+              </button>
             </div>
+
             <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-              <div className="modal-body" style={{ maxHeight: '75vh', overflowY: 'auto', paddingBottom: '120px' }}>
+              <div 
+                className="modal-body" 
+                style={{ 
+                  padding: '0 28px 20px 28px',
+                  overflowY: 'auto',
+                  flex: 1 
+                }}
+              >
                 {error && <div className="login-error" style={{ marginBottom: 16 }}>{error}</div>}
-                <div className="form-group">
+                
+                <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Employer ID *</label>
                   <input
                     className="form-input mono"
@@ -362,13 +420,20 @@ export default function Employers(): JSX.Element {
                     placeholder="e.g. EMP-1001"
                     style={editTarget ? { opacity: 0.7 } : undefined}
                   />
-                  {!editTarget && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Assign a unique Employer ID for this company. Cannot be changed later.</div>}
                 </div>
-                <div className="form-group">
+
+                <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Company Name *</label>
-                  <input className="form-input" required value={form.companyName} onChange={e => setForm({ ...form, companyName: e.target.value })} placeholder="Acme Corp" />
+                  <input 
+                    className="form-input" 
+                    required 
+                    value={form.companyName} 
+                    onChange={e => setForm({ ...form, companyName: e.target.value })} 
+                    placeholder="e.g. Acme Ltd" 
+                  />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Registration No (CIN) *</label>
                     <input className="form-input" required value={form.registrationNumber} onChange={e => setForm({ ...form, registrationNumber: e.target.value })} placeholder="U74999MH..." />
@@ -378,7 +443,8 @@ export default function Employers(): JSX.Element {
                     <input className="form-input" value={form.industry} onChange={e => setForm({ ...form, industry: e.target.value })} placeholder="Technology" />
                   </div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Contact Email</label>
                     <input className="form-input" type="email" value={form.contactEmail} onChange={e => setForm({ ...form, contactEmail: e.target.value })} placeholder="hr@company.com" />
@@ -388,7 +454,8 @@ export default function Employers(): JSX.Element {
                     <input className="form-input" value={form.contactPhone} onChange={e => setForm({ ...form, contactPhone: e.target.value })} placeholder="+91 9876543210" />
                   </div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Remittance Frequency</label>
                     <select className="form-input" value={form.remittanceFrequency} onChange={e => setForm({ ...form, remittanceFrequency: e.target.value })}>
@@ -402,7 +469,7 @@ export default function Employers(): JSX.Element {
                     <input
                       className="form-input"
                       maxLength={6}
-                      placeholder="e.g. 123456 (Leave blank to auto-generate)"
+                      placeholder="e.g. 123456"
                       value={form.portalJoinCode}
                       onChange={e => setForm({ ...form, portalJoinCode: e.target.value.replace(/\D/g, '') })}
                     />
@@ -423,7 +490,16 @@ export default function Employers(): JSX.Element {
                   </div>
                 )}
               </div>
-              <div className="modal-foot">
+
+              <div 
+                className="modal-foot"
+                style={{
+                  padding: '16px 28px 24px 28px',
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '12px'
+                }}
+              >
                 <button type="button" className="btn btn-outline" onClick={() => setModal(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={saving}>
                   {saving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : editTarget ? 'Save Changes' : 'Register Employer'}
@@ -431,18 +507,77 @@ export default function Employers(): JSX.Element {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {/* Employer Remittances Modal */}
-      {showRemittances && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowRemittances(null)}>
-          <div className="modal" style={{ maxWidth: 720 }}>
-            <div className="modal-head">
-              <span className="modal-title">Remittances — {showRemittances.companyName}</span>
-              <button className="icon-btn" onClick={() => setShowRemittances(null)}><CloseIcon /></button>
+      {/* Remittances Modal */}
+      {showRemittances && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)', // Flat dim without blur
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setShowRemittances(null)}
+        >
+          <div 
+            className="modal" 
+            style={{ 
+              maxWidth: '720px', 
+              width: '100%',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>
+                Remittances — {showRemittances.companyName}
+              </span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setShowRemittances(null)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
+              </button>
             </div>
-            <div className="modal-body">
+            <div className="modal-body" style={{ padding: '0 28px 20px 28px', overflowY: 'auto', flex: 1 }}>
               {remitLoading ? <div style={{ padding: 40, textAlign: 'center' }}><div className="spinner" /></div> : (
                 <div className="table-wrap">
                   <table>
@@ -464,11 +599,20 @@ export default function Employers(): JSX.Element {
                 </div>
               )}
             </div>
-            <div className="modal-foot">
+            <div 
+              className="modal-foot"
+              style={{
+                padding: '16px 28px 24px 28px',
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '12px'
+              }}
+            >
               <button className="btn btn-outline" onClick={() => setShowRemittances(null)}>Close</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import api, { formatINR, formatDate } from '../api';
 import { useAuth } from '../context';
 import { FundScheme } from '../types';
 
 const CloseIcon = (): JSX.Element => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
   </svg>
 );
@@ -150,17 +151,86 @@ export default function Schemes(): JSX.Element {
         </div>
       )}
 
-      {showModal && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setModal(false)}>
-          <div className="modal">
-            <div className="modal-head">
-              <span className="modal-title">{editTarget ? 'Edit Fund Scheme' : 'Add Fund Scheme'}</span>
-              <button className="icon-btn" onClick={() => setModal(false)}><CloseIcon /></button>
+      {/* Add / Edit Scheme Modal */}
+      {showModal && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setModal(false)}
+        >
+          <div 
+            className="modal" 
+            style={{ 
+              width: '100%',
+              maxWidth: '560px', 
+              maxHeight: '90vh',
+              display: 'flex', 
+              flexDirection: 'column',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden',
+              position: 'relative'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>
+                {editTarget ? 'Edit Fund Scheme' : 'Add Fund Scheme'}
+              </span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setModal(false)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
+              </button>
             </div>
-            <form onSubmit={handleSave}>
-              <div className="modal-body">
+
+            <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+              <div 
+                className="modal-body" 
+                style={{ 
+                  padding: '0 28px 20px 28px',
+                  overflowY: 'auto',
+                  flex: 1 
+                }}
+              >
                 {err && <div className="login-error" style={{ marginBottom: 16 }}>{err}</div>}
-                <div className="form-grid">
+                
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Scheme Name *</label>
                     <input className="form-input" value={form.schemeName} onChange={e => setForm({ ...form, schemeName: e.target.value })} required />
@@ -174,6 +244,9 @@ export default function Schemes(): JSX.Element {
                       <option value="3">Pension</option>
                     </select>
                   </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Employee Contribution Rate (%) *</label>
                     <input className="form-input" type="number" min="0" max="100" step="0.01" value={String(form.employeeContributionRate)} onChange={e => setForm({ ...form, employeeContributionRate: e.target.value })} required />
@@ -182,6 +255,9 @@ export default function Schemes(): JSX.Element {
                     <label className="form-label">Employer Contribution Rate (%) *</label>
                     <input className="form-input" type="number" min="0" max="100" step="0.01" value={String(form.employerContributionRate)} onChange={e => setForm({ ...form, employerContributionRate: e.target.value })} required />
                   </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Interest Rate PA (%)</label>
                     <input className="form-input" type="number" min="0" step="0.01" value={String(form.interestRatePA)} onChange={e => setForm({ ...form, interestRatePA: e.target.value })} />
@@ -191,12 +267,22 @@ export default function Schemes(): JSX.Element {
                     <input className="form-input" placeholder="e.g. 5 Years" value={form.vestingSchedule} onChange={e => setForm({ ...form, vestingSchedule: e.target.value })} />
                   </div>
                 </div>
-                <div className="form-group">
+
+                <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Description</label>
                   <input className="form-input" placeholder="Brief description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
                 </div>
               </div>
-              <div className="modal-foot">
+
+              <div 
+                className="modal-foot"
+                style={{
+                  padding: '16px 28px 24px 28px',
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '12px'
+                }}
+              >
                 <button type="button" className="btn btn-outline" onClick={() => setModal(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={saving}>
                   {saving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : editTarget ? 'Save Changes' : 'Create Scheme'}
@@ -204,7 +290,8 @@ export default function Schemes(): JSX.Element {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

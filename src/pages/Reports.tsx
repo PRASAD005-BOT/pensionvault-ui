@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import api, { formatINR, formatDate, formatDateTime } from '../api';
 import { useAuth } from '../context';
 import { AuditLog, ContributionRemittance } from '../types';
@@ -25,10 +25,12 @@ export default function Reports(): JSX.Element {
   const [defaults, setDefaults] = useState<ContributionRemittance[]>([]);
   const [defaultsPeriodFilter, setDefaultsPeriodFilter] = useState<string>('');
 
+  // Refs for calendar pickers
+  const monthInputRef = useRef<HTMLInputElement | null>(null);
+
   // Audit Trail
   const [logs, setLogs]           = useState<AuditLog[]>([]);
   const [auditSearch, setAuditSearch] = useState<string>('');
-  const [entityFilter, setEntityFilter] = useState<string>('');
   const [fromDate, setFromDate]   = useState<string>('');
   const [toDate, setToDate]       = useState<string>('');
   const [auditPage, setAuditPage] = useState<number>(1);
@@ -39,7 +41,7 @@ export default function Reports(): JSX.Element {
     if (tab === 'statutory') loadStatutory();
     if (tab === 'defaults')  loadDefaults();
     if (tab === 'audit')     loadAudit();
-  }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab, fromDate, toDate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadStatutory = async () => {
     setLoading(true);
@@ -65,13 +67,23 @@ export default function Reports(): JSX.Element {
     setLoading(true);
     try {
       let url = '/api/reports/audit-trail?';
-      if (entityFilter) url += `entityType=${entityFilter}&`;
       if (fromDate) url += `from=${fromDate}&`;
       if (toDate)   url += `to=${toDate}&`;
       const r = await api.get(url);
       setLogs(r.data);
     } catch { setLogs([]); }
     setLoading(false);
+  };
+
+  const openMonthPicker = () => {
+    const inputEl = monthInputRef.current;
+    if (!inputEl) return;
+
+    if (typeof inputEl.showPicker === 'function') {
+      inputEl.showPicker();
+    } else {
+      inputEl.focus();
+    }
   };
 
   const filteredLogs = logs.filter(l =>
@@ -88,8 +100,45 @@ export default function Reports(): JSX.Element {
     { id: 'audit',     label: 'Audit Trail' },
   ];
 
+  const dateInputStyle: React.CSSProperties = {
+    height: 32,
+    fontSize: 13,
+    borderRadius: 6,
+    border: '1px solid var(--card-border)',
+    background: 'var(--card-bg)',
+    color: 'var(--text-primary)',
+    cursor: 'pointer',
+    padding: '0 8px',
+  };
+
   return (
     <div className="page-body">
+      {/* Target calendar pickers directly to ensure visibility in both dark and light modes */}
+      <style>{`
+        input[type="month"]::-webkit-calendar-picker-indicator,
+        input[type="date"]::-webkit-calendar-picker-indicator {
+          cursor: pointer;
+          opacity: 0.8;
+          filter: var(--calendar-filter, none);
+        }
+
+        /* In Dark Mode (when dark class or dark theme context is active) */
+        [data-theme="dark"] input[type="month"]::-webkit-calendar-picker-indicator,
+        [data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator,
+        .dark input[type="month"]::-webkit-calendar-picker-indicator,
+        .dark input[type="date"]::-webkit-calendar-picker-indicator {
+          filter: invert(1);
+        }
+
+        /* Fallback for OS media query */
+        @media (prefers-color-scheme: dark) {
+          :root:not([data-theme="light"]) input[type="month"]::-webkit-calendar-picker-indicator,
+          :root:not([data-theme="light"]) input[type="date"]::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+          }
+        }
+      `}</style>
+
       <div className="page-header">
         <div className="page-header-left">
           <div className="page-title">Reports</div>
@@ -115,7 +164,9 @@ export default function Reports(): JSX.Element {
               marginBottom: -2,
               transition: 'all 0.2s',
             }}
-          >{t.label}</button>
+          >
+            {t.label}
+          </button>
         ))}
       </div>
 
@@ -126,12 +177,17 @@ export default function Reports(): JSX.Element {
             <span className="table-title">Statutory Returns — Contribution Summary</span>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <input
-                className="form-input"
+                ref={monthInputRef}
                 type="month"
+                className="form-input"
                 value={periodFilter}
                 onChange={e => setPeriodFilter(e.target.value)}
-                style={{ height: 32, width: 160 }}
-                placeholder="Filter by period"
+                onClick={openMonthPicker}
+                placeholder="YYYY-MM"
+                style={{
+                  ...dateInputStyle,
+                  width: 160,
+                }}
               />
               <button className="btn btn-primary" style={{ height: 32 }} onClick={loadStatutory}>Load</button>
             </div>
@@ -180,7 +236,7 @@ export default function Reports(): JSX.Element {
                 type="month"
                 value={defaultsPeriodFilter}
                 onChange={e => setDefaultsPeriodFilter(e.target.value)}
-                style={{ height: 32, width: 160 }}
+                style={{ ...dateInputStyle, width: 160 }}
                 placeholder="Filter by period"
               />
               <button className="btn btn-primary" style={{ height: 32 }} onClick={loadDefaults}>Refresh</button>
@@ -223,10 +279,8 @@ export default function Reports(): JSX.Element {
           <div className="table-header">
             <span className="table-title">Audit Trail ({filteredLogs.length} entries)</span>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <input className="form-input" placeholder="Entity type…" value={entityFilter} onChange={e => setEntityFilter(e.target.value)} style={{ height: 32, width: 140 }} />
-              <input className="form-input" type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} style={{ height: 32, width: 140 }} title="From date" />
-              <input className="form-input" type="date" value={toDate} onChange={e => setToDate(e.target.value)} style={{ height: 32, width: 140 }} title="To date" />
-              <button className="btn btn-primary" style={{ height: 32 }} onClick={loadAudit}>Search</button>
+              <input className="form-input" type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} style={{ ...dateInputStyle, width: 140 }} title="From date" />
+              <input className="form-input" type="date" value={toDate} onChange={e => setToDate(e.target.value)} style={{ ...dateInputStyle, width: 140 }} title="To date" />
             </div>
           </div>
           <div style={{ padding: '8px 20px', borderBottom: '1px solid var(--card-border)' }}>

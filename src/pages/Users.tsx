@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import api from '../api';
 import { useAuth } from '../context';
 
 const CloseIcon = (): JSX.Element => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
   </svg>
 );
@@ -13,7 +14,8 @@ interface UserItem {
   name: string;
   email: string;
   role: string;
-  status: string;
+  status?: string;
+  isActive?: boolean;
   organisationId?: string;
   employeeId?: string;
 }
@@ -53,8 +55,34 @@ export default function Users(): JSX.Element {
   const loadUsers = async () => {
     setLoading(true);
     try {
-      const response = await api.get('/api/users');
-      setUsers(response.data);
+      // FETCH USERS AND EMPLOYERS SIMULTANEOUSLY TO CROSS-REFERENCE COMPANY STATUS
+      const [uRes, eRes] = await Promise.all([
+        api.get('/api/users'),
+        api.get('/api/employers?activeOnly=false').catch(() => ({ data: [] }))
+      ]);
+
+      const empList = Array.isArray(eRes.data) ? eRes.data : [];
+      
+      // Build a set of inactive/deactivated organization GUIDs
+      const inactiveOrgIds = new Set(
+        empList
+          .filter(emp => {
+            const s = String(emp.status).trim().toLowerCase();
+            return s === 'deregistered' || s === 'deactive' || s === 'defaulter' || s === '1' || s === '2' || s === 'disabled';
+          })
+          .map(emp => String(emp.employerId).toLowerCase())
+      );
+
+      // Map users and automatically override status if their linked company is deactivated
+      const mappedUsers = uRes.data.map((u: UserItem) => {
+        const isOrgInactive = u.organisationId && inactiveOrgIds.has(String(u.organisationId).toLowerCase());
+        if (isOrgInactive) {
+          return { ...u, status: 'Deactive', isActive: false };
+        }
+        return u;
+      });
+
+      setUsers(mappedUsers);
     } catch (error) {
       console.error('Failed to load users', error);
     } finally {
@@ -108,6 +136,15 @@ export default function Users(): JSX.Element {
     }
   };
 
+  const isUserActive = (u: UserItem): boolean => {
+    if (typeof u.isActive === 'boolean') return u.isActive;
+    if (u.status !== undefined && u.status !== null) {
+      const s = String(u.status).trim().toLowerCase();
+      return s === 'active' || s === '0' || s === 'true';
+    }
+    return true;
+  };
+
   if (!isAdmin) {
     return (
       <div className="page-body" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}>
@@ -154,48 +191,120 @@ export default function Users(): JSX.Element {
               </tr>
             </thead>
             <tbody>
-              {users.map(u => (
-                <tr key={u.userId}>
-                  <td style={{ fontWeight: 600 }}>{u.name}</td>
-                  <td>{u.email}</td>
-                  <td>
-                    <span className={`badge ${getRoleBadgeClass(u.role)}`}>
-                      {u.role}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={`badge ${u.status === 'Active' ? 'badge-green' : 'badge-gray'}`}>
-                      {u.status}
-                    </span>
-                  </td>
-                  <td style={{ fontSize: 11, color: 'var(--text-muted)', fontFamily: 'monospace' }}>
-                    {u.organisationId || u.employeeId ? (
-                      <>
-                        {u.organisationId && <div>Org: {u.organisationId}</div>}
-                        {u.employeeId && <div>Emp: {u.employeeId}</div>}
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {users.map(u => {
+                const active = isUserActive(u);
+                return (
+                  <tr key={u.userId}>
+                    <td style={{ fontWeight: 600 }}>{u.name}</td>
+                    <td>{u.email}</td>
+                    <td>
+                      <span className={`badge ${getRoleBadgeClass(u.role)}`}>
+                        {u.role}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`badge ${active ? 'badge-green' : 'badge-red'}`}>
+                        {active ? 'Active' : 'Deactive'}
+                      </span>
+                    </td>
+                    <td style={{ fontSize: 11, color: 'var(--text-muted)', fontFamily: 'monospace' }}>
+                      {u.organisationId || u.employeeId ? (
+                        <>
+                          {u.organisationId && <div>Org: {u.organisationId}</div>}
+                          {u.employeeId && <div>Emp: {u.employeeId}</div>}
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
 
-      {showModal && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setModal(false)}>
-          <div className="modal">
-            <div className="modal-head">
-              <span className="modal-title">Create User</span>
-              <button className="icon-btn" onClick={() => setModal(false)}><CloseIcon /></button>
+      {/* Create User Modal */}
+      {showModal && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setModal(false)}
+        >
+          <div 
+            className="modal" 
+            style={{ 
+              width: '100%',
+              maxWidth: '560px', 
+              maxHeight: '90vh',
+              display: 'flex', 
+              flexDirection: 'column',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden',
+              position: 'relative'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>
+                Create User
+              </span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setModal(false)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
+              </button>
             </div>
-            <form onSubmit={handleRegister}>
-              <div className="modal-body">
+
+            <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+              <div 
+                className="modal-body" 
+                style={{ 
+                  padding: '0 28px 20px 28px',
+                  overflowY: 'auto',
+                  flex: 1 
+                }}
+              >
                 {err && <div className="login-error" style={{ marginBottom: 16 }}>{err}</div>}
-                <div className="form-grid">
+                
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Full Name *</label>
                     <input className="form-input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Enter full name" required />
@@ -204,6 +313,9 @@ export default function Users(): JSX.Element {
                     <label className="form-label">Email Address *</label>
                     <input className="form-input" type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="email@example.com" required />
                   </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Password *</label>
                     <input className="form-input" type="password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder="Min 6 characters" required />
@@ -219,25 +331,37 @@ export default function Users(): JSX.Element {
                       <option value="Member">Member</option>
                     </select>
                   </div>
-                  <div className="form-group">
-                    <label className="form-label">Phone Number</label>
-                    <input className="form-input" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="e.g. +91 99999 99999" />
-                  </div>
-                  {(form.role === 'Employer' || form.role === 'Member') && (
-                    <div className="form-group">
-                      <label className="form-label">Organisation ID (GUID)</label>
-                      <input className="form-input" value={form.organisationId} onChange={e => setForm({ ...form, organisationId: e.target.value })} placeholder="e.g. 5F6E1289-..." />
-                    </div>
-                  )}
-                  {form.role === 'Member' && (
-                    <div className="form-group">
-                      <label className="form-label">Employee ID</label>
-                      <input className="form-input" value={form.employeeId} onChange={e => setForm({ ...form, employeeId: e.target.value })} placeholder="e.g. EMP10203" />
-                    </div>
-                  )}
                 </div>
+
+                <div className="form-group" style={{ marginBottom: 16 }}>
+                  <label className="form-label">Phone Number</label>
+                  <input className="form-input" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="e.g. +91 99999 99999" />
+                </div>
+
+                {(form.role === 'Employer' || form.role === 'Member') && (
+                  <div className="form-group" style={{ marginBottom: 16 }}>
+                    <label className="form-label">Organisation ID (GUID)</label>
+                    <input className="form-input" value={form.organisationId} onChange={e => setForm({ ...form, organisationId: e.target.value })} placeholder="e.g. 5F6E1289-..." />
+                  </div>
+                )}
+                
+                {form.role === 'Member' && (
+                  <div className="form-group" style={{ marginBottom: 16 }}>
+                    <label className="form-label">Employee ID</label>
+                    <input className="form-input" value={form.employeeId} onChange={e => setForm({ ...form, employeeId: e.target.value })} placeholder="e.g. EMP10203" />
+                  </div>
+                )}
               </div>
-              <div className="modal-foot">
+
+              <div 
+                className="modal-foot"
+                style={{
+                  padding: '16px 28px 24px 28px',
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '12px'
+                }}
+              >
                 <button type="button" className="btn btn-outline" onClick={() => setModal(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={saving}>
                   {saving ? 'Creating...' : 'Create User'}
@@ -245,7 +369,8 @@ export default function Users(): JSX.Element {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

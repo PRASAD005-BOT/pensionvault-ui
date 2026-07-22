@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import api, { formatINR, formatDate } from '../api';
 import { useAuth } from '../context';
 import { ContributionRemittance, Member, MemberContribution, ShortfallRequest } from '../types';
 
 const CloseIcon = (): JSX.Element => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
   </svg>
 );
@@ -71,12 +72,11 @@ export default function Remittances(): JSX.Element {
   const [showModal, setModal] = useState<boolean>(false);
   const [members, setMembers] = useState<Member[]>([]);
   
-  // NEW STATE: Control whether user is picking monthly or quarterly
   const [isQuarterlyMode, setIsQuarterlyMode] = useState<boolean>(false);
   
   const [form, setForm] = useState<RemittanceForm>({
     memberId: '',
-    payrollPeriod: '2026-07', // Default date YYYY-MM format
+    payrollPeriod: '2026-07',
     employeeContribution: '',
     employerContribution: '',
     pensionAmount: '',
@@ -373,18 +373,82 @@ export default function Remittances(): JSX.Element {
       </div>
 
       {/* ── Submit Remittance Modal ─────────────────────────────────────────────── */}
-      {showModal && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setModal(false)}>
-          <div className="modal">
-            <div className="modal-head">
-              <span className="modal-title">Submit Remittance</span>
-              <button className="icon-btn" onClick={() => setModal(false)}><CloseIcon /></button>
+      {showModal && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setModal(false)}
+        >
+          <div 
+            className="modal"
+            style={{
+              width: '100%',
+              maxWidth: '560px',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden',
+              position: 'relative'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>Submit Remittance</span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setModal(false)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
+              </button>
             </div>
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body">
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+              <div 
+                className="modal-body"
+                style={{
+                  padding: '0 28px 20px 28px',
+                  overflowY: 'auto',
+                  flex: 1
+                }}
+              >
                 {err && <div className="login-error" style={{ marginBottom: 16 }}>{err}</div>}
 
-                <div className="form-group">
+                <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Member *</label>
                   <select className="form-input" value={form.memberId} onChange={e => setForm({ ...form, memberId: e.target.value })} required>
                     <option value="">Select member</option>
@@ -392,8 +456,7 @@ export default function Remittances(): JSX.Element {
                   </select>
                 </div>
 
-                {/* MODAL FUNCTIONALITY UPGRADE: TYPE TOGGLE SWITCH */}
-                <div className="form-group">
+                <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Period Type *</label>
                   <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
@@ -407,8 +470,7 @@ export default function Remittances(): JSX.Element {
                   </div>
                 </div>
 
-                {/* MODAL FUNCTIONALITY UPGRADE: CALENDAR MONTH PICKER & QUARTER PICKER */}
-                <div className="form-group">
+                <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Payroll Period *</label>
                   {!isQuarterlyMode ? (
                     <input 
@@ -429,28 +491,26 @@ export default function Remittances(): JSX.Element {
                   )}
                 </div>
 
-                {/* EPF section */}
                 <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.8, margin: '16px 0 8px' }}>
                   EPF Contributions
                 </div>
                 <div className="form-grid">
-                  <div className="form-group">
+                  <div className="form-group" style={{ marginBottom: 16 }}>
                     <label className="form-label">Employee Contribution (₹) *</label>
                     <input className="form-input" type="number" min="0" step="0.01" placeholder="0.00"
                       value={form.employeeContribution} onChange={e => setForm({ ...form, employeeContribution: e.target.value })} required />
                   </div>
-                  <div className="form-group">
+                  <div className="form-group" style={{ marginBottom: 16 }}>
                     <label className="form-label">Employer Contribution (₹) *</label>
                     <input className="form-input" type="number" min="0" step="0.01" placeholder="0.00"
                       value={form.employerContribution} onChange={e => setForm({ ...form, employerContribution: e.target.value })} required />
                   </div>
                 </div>
 
-                {/* EPS (Pension) section */}
                 <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: 0.8, margin: '16px 0 8px' }}>
                   🏦 EPS — Employee Pension Scheme
                 </div>
-                <div className="form-group">
+                <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Pension Amount (₹) *
                     <span style={{ marginLeft: 8, fontSize: 11, color: 'var(--text-muted)', fontWeight: 400 }}>
                       (8.33% of basic wage, reference: ₹1,250/month)
@@ -469,7 +529,6 @@ export default function Remittances(): JSX.Element {
                   />
                 </div>
 
-                {/* Summary preview */}
                 {(form.employeeContribution || form.employerContribution || form.pensionAmount) && (
                   <div style={{ marginTop: 12, padding: 14, background: 'rgba(99,102,241,0.07)', border: '1px solid rgba(99,102,241,0.2)', borderRadius: 10, fontSize: 13 }}>
                     <div style={{ fontWeight: 700, marginBottom: 10, color: 'var(--primary)', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6 }}>Remittance Preview</div>
@@ -482,7 +541,15 @@ export default function Remittances(): JSX.Element {
                   </div>
                 )}
               </div>
-              <div className="modal-foot">
+              <div 
+                className="modal-foot"
+                style={{
+                  padding: '16px 28px 24px 28px',
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '12px'
+                }}
+              >
                 <button type="button" className="btn btn-outline" onClick={() => setModal(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={saving}>
                   {saving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : 'Submit'}
@@ -490,18 +557,72 @@ export default function Remittances(): JSX.Element {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Reconciliation Report Modal */}
-      {showReport && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowReport(null)}>
-          <div className="modal">
-            <div className="modal-head">
-              <span className="modal-title">Reconciliation Report</span>
-              <button className="icon-btn" onClick={() => setShowReport(null)}><CloseIcon /></button>
+      {showReport && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setShowReport(null)}
+        >
+          <div 
+            className="modal"
+            style={{
+              width: '100%',
+              maxWidth: '560px',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>Reconciliation Report</span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setShowReport(null)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
+              </button>
             </div>
-            <div className="modal-body">
+            <div className="modal-body" style={{ padding: '0 28px 20px 28px' }}>
               <div style={{ background: 'var(--card-border)', padding: 16, borderRadius: 'var(--radius-md)' }}>
                 <div style={{ fontSize: 14, marginBottom: 8 }}><span className="bold">Period:</span> {formatPeriod(showReport.remittancePeriod)}</div>
                 <div style={{ fontSize: 14, marginBottom: 8 }}><span className="bold">Status:</span> <span className="badge badge-green">{showReport.status}</span></div>
@@ -509,22 +630,87 @@ export default function Remittances(): JSX.Element {
                 <div style={{ fontSize: 14 }}><span className="bold">Amount:</span> {formatINR(showReport.totalReconciledAmount)} / {formatINR(showReport.totalExpectedAmount)} Processed</div>
               </div>
             </div>
-            <div className="modal-foot">
-              <div className="btn btn-outline" onClick={() => setShowReport(null)}>Close</div>
+            <div 
+              className="modal-foot"
+              style={{
+                padding: '16px 28px 24px 28px',
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '12px'
+              }}
+            >
+              <button className="btn btn-outline" onClick={() => setShowReport(null)}>Close</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {/* Member Remittances Lookup */}
-      {showMemberRemit && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowMemberRemit(false)}>
-          <div className="modal" style={{ maxWidth: 760 }}>
-            <div className="modal-head">
-              <span className="modal-title">Member Remittances Lookup</span>
-              <button className="icon-btn" onClick={() => setShowMemberRemit(false)}><CloseIcon /></button>
+      {/* Member Remittances Lookup Modal */}
+      {showMemberRemit && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setShowMemberRemit(false)}
+        >
+          <div 
+            className="modal" 
+            style={{ 
+              maxWidth: '760px',
+              width: '100%',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>Member Remittances Lookup</span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setShowMemberRemit(false)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
+              </button>
             </div>
-            <div className="modal-body">
+            <div className="modal-body" style={{ padding: '0 28px 20px 28px', overflowY: 'auto', flex: 1 }}>
               <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
                 <select className="form-input" value={memberFilter} onChange={e => setMemberFilter(e.target.value)} style={{ flex: 1 }}>
                   <option value="">Select member…</option>
@@ -559,22 +745,84 @@ export default function Remittances(): JSX.Element {
                 </div>
               )}
             </div>
-            <div className="modal-foot">
+            <div 
+              className="modal-foot"
+              style={{
+                padding: '16px 28px 24px 28px',
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '12px'
+              }}
+            >
               <button className="btn btn-outline" onClick={() => setShowMemberRemit(false)}>Close</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Employer Defaulter Summary Modal */}
-      {showDefaulterSummary && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowDefaulterSummary(null)}>
-          <div className="modal">
-            <div className="modal-head">
-              <span className="modal-title">Defaulter Summary — {showDefaulterSummary.employerName}</span>
-              <button className="icon-btn" onClick={() => setShowDefaulterSummary(null)}><CloseIcon /></button>
+      {showDefaulterSummary && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setShowDefaulterSummary(null)}
+        >
+          <div 
+            className="modal"
+            style={{
+              width: '100%',
+              maxWidth: '560px',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>Defaulter Summary — {showDefaulterSummary.employerName}</span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setShowDefaulterSummary(null)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
+              </button>
             </div>
-            <div className="modal-body">
+            <div className="modal-body" style={{ padding: '0 28px 20px 28px' }}>
               {defaulterSummaryLoading ? <div style={{ textAlign: 'center', padding: 32 }}><div className="spinner" /></div> : !defaulterSummaryData ? (
                 <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>No summary data available.</div>
               ) : (
@@ -590,22 +838,87 @@ export default function Remittances(): JSX.Element {
                 </div>
               )}
             </div>
-            <div className="modal-foot">
+            <div 
+              className="modal-foot"
+              style={{
+                padding: '16px 28px 24px 28px',
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '12px'
+              }}
+            >
               <button className="btn btn-outline" onClick={() => setShowDefaulterSummary(null)}>Close</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       
       {/* Shortfall Requests Modal */}
-      {showShortfalls && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setShowShortfalls(false)}>
-          <div className="modal" style={{ maxWidth: 900 }}>
-            <div className="modal-head">
-              <span className="modal-title">Shortfall Requests</span>
-              <button className="icon-btn" onClick={() => setShowShortfalls(false)}><CloseIcon /></button>
+      {showShortfalls && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setShowShortfalls(false)}
+        >
+          <div 
+            className="modal" 
+            style={{ 
+              maxWidth: '900px',
+              width: '100%',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>Shortfall Requests</span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setShowShortfalls(false)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
+              </button>
             </div>
-            <div className="modal-body">
+            <div className="modal-body" style={{ padding: '0 28px 20px 28px', overflowY: 'auto', flex: 1 }}>
               {shortfallLoading ? <div style={{ textAlign: 'center', padding: 32 }}><div className="spinner" /></div> : (
                 <div className="table-wrap">
                   <table>
@@ -641,42 +954,107 @@ export default function Remittances(): JSX.Element {
                 </div>
               )}
             </div>
-            <div className="modal-foot">
+            <div 
+              className="modal-foot"
+              style={{
+                padding: '16px 28px 24px 28px',
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '12px'
+              }}
+            >
               <button className="btn btn-outline" onClick={() => setShowShortfalls(false)}>Close</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Resolve Shortfall Modal */}
-      {resolveTarget && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setResolveTarget(null)}>
-          <div className="modal">
-            <div className="modal-head">
-              <span className="modal-title">Resolve Shortfall — {resolveTarget.memberName} ({formatPeriod(resolveTarget.period)})</span>
-              <button className="icon-btn" onClick={() => setResolveTarget(null)}><CloseIcon /></button>
+      {resolveTarget && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setResolveTarget(null)}
+        >
+          <div 
+            className="modal"
+            style={{
+              width: '100%',
+              maxWidth: '560px',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>Resolve Shortfall — {resolveTarget.memberName} ({formatPeriod(resolveTarget.period)})</span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setResolveTarget(null)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
+              </button>
             </div>
-            <form onSubmit={handleResolve}>
-              <div className="modal-body">
+            <form onSubmit={handleResolve} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+              <div className="modal-body" style={{ padding: '0 28px 20px 28px', overflowY: 'auto', flex: 1 }}>
                 {resolveErr && <div className="login-error" style={{ marginBottom: 16 }}>{resolveErr}</div>}
                 <div style={{ padding: '12px 16px', background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.2)', borderRadius: 8, marginBottom: 16, fontSize: 13 }}>
                   Member's reason: "{resolveTarget.reason}"
                 </div>
                 <div className="form-grid">
-                  <div className="form-group">
+                  <div className="form-group" style={{ marginBottom: 16 }}>
                     <label className="form-label">Employee Amount (₹)</label>
                     <input className="form-input" type="number" step="0.01" value={resolveForm.newEmployeeAmount} onChange={e => setResolveForm({ ...resolveForm, newEmployeeAmount: e.target.value })} />
                   </div>
-                  <div className="form-group">
+                  <div className="form-group" style={{ marginBottom: 16 }}>
                     <label className="form-label">Employer Amount (₹)</label>
                     <input className="form-input" type="number" step="0.01" value={resolveForm.newEmployerAmount} onChange={e => setResolveForm({ ...resolveForm, newEmployerAmount: e.target.value })} />
                   </div>
-                  <div className="form-group">
+                  <div className="form-group" style={{ marginBottom: 16 }}>
                     <label className="form-label">Pension Amount (₹)</label>
                     <input className="form-input" type="number" step="0.01" value={resolveForm.newPensionAmount} onChange={e => setResolveForm({ ...resolveForm, newPensionAmount: e.target.value })} />
                   </div>
                 </div>
-                <div className="form-group">
+                <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Resolution Note *</label>
                   <textarea
                     className="form-input"
@@ -688,7 +1066,15 @@ export default function Remittances(): JSX.Element {
                   />
                 </div>
               </div>
-              <div className="modal-foot">
+              <div 
+                className="modal-foot"
+                style={{
+                  padding: '16px 28px 24px 28px',
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '12px'
+                }}
+              >
                 <button type="button" className="btn btn-outline" onClick={() => setResolveTarget(null)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={resolveSaving || !resolveForm.resolutionNote.trim()}>
                   {resolveSaving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : 'Mark as Fixed'}
@@ -696,24 +1082,78 @@ export default function Remittances(): JSX.Element {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Reject Shortfall Modal */}
-      {rejectTarget && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setRejectTarget(null)}>
-          <div className="modal">
-            <div className="modal-head">
-              <span className="modal-title">Reject Shortfall — {rejectTarget.memberName} ({formatPeriod(rejectTarget.period)})</span>
-              <button className="icon-btn" onClick={() => setRejectTarget(null)}><CloseIcon /></button>
+      {rejectTarget && createPortal(
+        <div 
+          className="modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => e.target === e.currentTarget && setRejectTarget(null)}
+        >
+          <div 
+            className="modal"
+            style={{
+              width: '100%',
+              maxWidth: '560px',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden'
+            }}
+          >
+            <div 
+              className="modal-head"
+              style={{
+                padding: '24px 28px 16px 28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>Reject Shortfall — {rejectTarget.memberName} ({formatPeriod(rejectTarget.period)})</span>
+              <button 
+                className="icon-btn" 
+                onClick={() => setRejectTarget(null)}
+                style={{
+                  border: '1px solid #e5e7eb',
+                  background: '#ffffff',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280'
+                }}
+              >
+                <CloseIcon />
+              </button>
             </div>
             <form onSubmit={handleReject}>
-              <div className="modal-body">
+              <div className="modal-body" style={{ padding: '0 28px 20px 28px' }}>
                 {rejectErr && <div className="login-error" style={{ marginBottom: 16 }}>{rejectErr}</div>}
                 <div style={{ padding: '12px 16px', background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.2)', borderRadius: 8, marginBottom: 16, fontSize: 13 }}>
                   Member's reason: "{rejectTarget.reason}"
                 </div>
-                <div className="form-group">
+                <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Rejection Note *</label>
                   <textarea
                     className="form-input"
@@ -725,7 +1165,15 @@ export default function Remittances(): JSX.Element {
                   />
                 </div>
               </div>
-              <div className="modal-foot">
+              <div 
+                className="modal-foot"
+                style={{
+                  padding: '16px 28px 24px 28px',
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '12px'
+                }}
+              >
                 <button type="button" className="btn btn-outline" onClick={() => setRejectTarget(null)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" style={{ background: 'var(--danger)', borderColor: 'var(--danger)' }} disabled={rejectSaving || !rejectNote.trim()}>
                   {rejectSaving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : 'Reject Request'}
@@ -733,7 +1181,8 @@ export default function Remittances(): JSX.Element {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
