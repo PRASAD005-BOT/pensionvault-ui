@@ -10,6 +10,47 @@ const CloseIcon = (): JSX.Element => (
   </svg>
 );
 
+/** Inline copy-to-clipboard icon button. Shows a green check for 2s after copying. */
+const CopyButton = ({ value, color = 'var(--accent)' }: { value: string; color?: string }): JSX.Element => {
+  const [copied, setCopied] = React.useState(false);
+  const handleCopy = () => {
+    navigator.clipboard.writeText(value);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      title={copied ? 'Copied!' : 'Copy'}
+      aria-label={copied ? 'Copied' : 'Copy'}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'transparent',
+        border: 'none',
+        padding: 0,
+        cursor: 'pointer',
+        color: copied ? 'var(--success)' : color,
+        flexShrink: 0,
+        lineHeight: 0,
+      }}
+    >
+      {copied ? (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+      ) : (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </svg>
+      )}
+    </button>
+  );
+};
+
 interface EmployerForm {
   employerCode: string;
   companyName: string;
@@ -48,7 +89,6 @@ export default function Employers(): JSX.Element {
   const [remitLoading, setRemitLoading] = useState<boolean>(false);
 
   const [form, setForm] = useState<EmployerForm>(emptyForm);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const isAdmin = user?.role === 'Admin' || user?.role === 'FundAdmin';
 
@@ -256,8 +296,11 @@ export default function Employers(): JSX.Element {
                         <div>{emp.companyName}</div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                           <div style={{
-                            display: 'inline-flex',
+                            display: 'flex',
+                            flexDirection: 'row',
                             alignItems: 'center',
+                            gap: 6,
+                            whiteSpace: 'nowrap',
                             background: 'var(--card-border)',
                             borderRadius: 4,
                             padding: '3px 8px',
@@ -265,42 +308,25 @@ export default function Employers(): JSX.Element {
                             color: 'var(--text-secondary)',
                             border: '1px solid var(--card-border)'
                           }}>
-                            <span className="mono" style={{ userSelect: 'all', marginRight: 8 }}>ID: {emp.employerCode || emp.employerId}</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard.writeText(emp.employerCode || emp.employerId);
-                                setCopiedId(emp.employerId);
-                                setTimeout(() => setCopiedId(null), 2000);
-                              }}
-                              style={{ background: 'transparent', border: 'none', color: copiedId === emp.employerId ? 'var(--success)' : 'var(--primary)', fontSize: 9, fontWeight: 'bold', padding: 0, cursor: 'pointer' }}
-                            >
-                              {copiedId === emp.employerId ? '✓ Copied!' : 'Copy'}
-                            </button>
+                            <span className="mono" style={{ userSelect: 'all', whiteSpace: 'nowrap' }}>ID: {emp.employerCode || emp.employerId}</span>
+                            <CopyButton value={emp.employerCode || emp.employerId} color="var(--accent)" />
                           </div>
                           {(isAdmin || user?.role === 'Employer') && (
                             <div style={{
-                              display: 'inline-flex',
+                              display: 'flex',
+                              flexDirection: 'row',
                               alignItems: 'center',
+                              gap: 6,
+                              whiteSpace: 'nowrap',
                               background: 'rgba(245,158,11,0.1)',
                               borderRadius: 4,
                               padding: '3px 8px',
                               fontSize: 10,
-                              color: 'var(--alert)',
+                              color: 'var(--warning)',
                               border: '1px solid rgba(245,158,11,0.2)'
                             }}>
-                              <span className="mono" style={{ marginRight: 6 }}>Portal Code: <strong>{getPortalCode(emp)}</strong></span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  navigator.clipboard.writeText(getPortalCode(emp));
-                                  setCopiedId(emp.employerId + '-code');
-                                  setTimeout(() => setCopiedId(null), 2000);
-                                }}
-                                style={{ background: 'transparent', border: 'none', color: copiedId === emp.employerId + '-code' ? 'var(--success)' : 'var(--alert)', fontSize: 9, fontWeight: 'bold', padding: 0, cursor: 'pointer' }}
-                              >
-                                {copiedId === emp.employerId + '-code' ? '✓ Copied!' : 'Copy'}
-                              </button>
+                              <span className="mono" style={{ whiteSpace: 'nowrap' }}>Portal Code: <strong>{getPortalCode(emp)}</strong></span>
+                              <CopyButton value={getPortalCode(emp)} color="var(--warning)" />
                             </div>
                           )}
                         </div>
@@ -342,7 +368,7 @@ export default function Employers(): JSX.Element {
             bottom: 0,
             width: '100vw',
             height: '100vh',
-            backgroundColor: 'rgba(0, 0, 0, 0.45)', // Flat dim without blur
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
@@ -360,9 +386,10 @@ export default function Employers(): JSX.Element {
               maxHeight: '90vh',
               display: 'flex', 
               flexDirection: 'column',
-              backgroundColor: '#ffffff',
+              backgroundColor: 'var(--card-bg)',
+              border: '1px solid var(--card-border)',
               borderRadius: '16px',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
               overflow: 'hidden',
               position: 'relative'
             }}
@@ -376,22 +403,22 @@ export default function Employers(): JSX.Element {
                 alignItems: 'center'
               }}
             >
-              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
                 {editTarget ? 'Edit Employer' : 'Register Employer'}
               </span>
               <button 
                 className="icon-btn" 
                 onClick={() => setModal(false)}
                 style={{
-                  border: '1px solid #e5e7eb',
-                  background: '#ffffff',
+                  border: '1px solid var(--card-border)',
+                  background: 'var(--card-bg)',
                   borderRadius: '8px',
                   padding: '6px',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#6b7280'
+                  color: 'var(--text-muted)'
                 }}
               >
                 <CloseIcon />
@@ -523,7 +550,7 @@ export default function Employers(): JSX.Element {
             bottom: 0,
             width: '100vw',
             height: '100vh',
-            backgroundColor: 'rgba(0, 0, 0, 0.45)', // Flat dim without blur
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
@@ -541,9 +568,10 @@ export default function Employers(): JSX.Element {
               maxHeight: '90vh',
               display: 'flex',
               flexDirection: 'column',
-              backgroundColor: '#ffffff',
+              backgroundColor: 'var(--card-bg)',
+              border: '1px solid var(--card-border)',
               borderRadius: '16px',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
               overflow: 'hidden'
             }}
           >
@@ -556,22 +584,22 @@ export default function Employers(): JSX.Element {
                 alignItems: 'center'
               }}
             >
-              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
                 Remittances — {showRemittances.companyName}
               </span>
               <button 
                 className="icon-btn" 
                 onClick={() => setShowRemittances(null)}
                 style={{
-                  border: '1px solid #e5e7eb',
-                  background: '#ffffff',
+                  border: '1px solid var(--card-border)',
+                  background: 'var(--card-bg)',
                   borderRadius: '8px',
                   padding: '6px',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#6b7280'
+                  color: 'var(--text-muted)'
                 }}
               >
                 <CloseIcon />

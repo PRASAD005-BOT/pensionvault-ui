@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import api, { formatINR, formatDate } from '../api';
 import { useAuth } from '../context';
 import { Member, Employer, FundAccount, MemberContribution, LedgerEntry, Claim } from '../types';
+import PortalCodeIcon from '../components/PortalCodeIcon';
 
 const CloseIcon = (): JSX.Element => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -374,7 +375,7 @@ export default function Members(): JSX.Element {
             bottom: 0,
             width: '100vw',
             height: '100vh',
-            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
@@ -392,9 +393,10 @@ export default function Members(): JSX.Element {
               maxHeight: '90vh',
               display: 'flex',
               flexDirection: 'column',
-              backgroundColor: '#ffffff',
+              backgroundColor: 'var(--card-bg)',
+              border: '1px solid var(--card-border)',
               borderRadius: '16px',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
               overflow: 'hidden',
               position: 'relative'
             }}
@@ -408,20 +410,20 @@ export default function Members(): JSX.Element {
                 alignItems: 'center'
               }}
             >
-              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>{modalTitle}</span>
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>{modalTitle}</span>
               <button 
                 className="icon-btn" 
                 onClick={() => setModal(false)}
                 style={{
-                  border: '1px solid #e5e7eb',
-                  background: '#ffffff',
+                  border: '1px solid var(--card-border)',
+                  background: 'var(--card-bg)',
                   borderRadius: '8px',
                   padding: '6px',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#6b7280'
+                  color: 'var(--text-muted)'
                 }}
               >
                 <CloseIcon />
@@ -506,7 +508,7 @@ export default function Members(): JSX.Element {
                     <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 16 }}>
                       <label className="form-label">Employer Info / Portal Details</label>
                       <div style={{
-                        background: 'var(--card-bg, #fff)',
+                        background: 'var(--input-bg)',
                         border: '1px dashed var(--accent)',
                         borderRadius: 8,
                         padding: '14px 16px',
@@ -518,7 +520,7 @@ export default function Members(): JSX.Element {
                         lineHeight: 1.5,
                         boxShadow: 'var(--shadow-sm)'
                       }}>
-                        <span style={{ fontSize: 18, color: 'var(--accent)' }}>🏢</span>
+                        <PortalCodeIcon size={20} style={{ color: 'var(--accent)', flexShrink: 0 }} />
                         <div>
                           <div style={{ fontWeight: 600 }}>
                             Portal Code: <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{getPortalCode(employers.find(e => e.employerId === form.employerId))}</span>
@@ -601,7 +603,7 @@ export default function Members(): JSX.Element {
             bottom: 0,
             width: '100vw',
             height: '100vh',
-            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
@@ -619,9 +621,10 @@ export default function Members(): JSX.Element {
               maxHeight: '90vh',
               display: 'flex',
               flexDirection: 'column',
-              backgroundColor: '#ffffff',
+              backgroundColor: 'var(--card-bg)',
+              border: '1px solid var(--card-border)',
               borderRadius: '16px',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
               overflow: 'hidden'
             }}
           >
@@ -634,20 +637,20 @@ export default function Members(): JSX.Element {
                 alignItems: 'center'
               }}
             >
-              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>Member Detail — {detailMember.name}</span>
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>Member Detail — {detailMember.name}</span>
               <button 
                 className="icon-btn" 
                 onClick={() => setDetail(null)}
                 style={{
-                  border: '1px solid #e5e7eb',
-                  background: '#ffffff',
+                  border: '1px solid var(--card-border)',
+                  background: 'var(--card-bg)',
                   borderRadius: '8px',
                   padding: '6px',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#6b7280'
+                  color: 'var(--text-muted)'
                 }}
               >
                 <CloseIcon />

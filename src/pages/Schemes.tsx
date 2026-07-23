@@ -163,7 +163,7 @@ export default function Schemes(): JSX.Element {
             bottom: 0,
             width: '100vw',
             height: '100vh',
-            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
@@ -181,9 +181,10 @@ export default function Schemes(): JSX.Element {
               maxHeight: '90vh',
               display: 'flex', 
               flexDirection: 'column',
-              backgroundColor: '#ffffff',
+              backgroundColor: 'var(--card-bg)',
+              border: '1px solid var(--card-border)',
               borderRadius: '16px',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
               overflow: 'hidden',
               position: 'relative'
             }}
@@ -197,22 +198,22 @@ export default function Schemes(): JSX.Element {
                 alignItems: 'center'
               }}
             >
-              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
                 {editTarget ? 'Edit Fund Scheme' : 'Add Fund Scheme'}
               </span>
               <button 
                 className="icon-btn" 
                 onClick={() => setModal(false)}
                 style={{
-                  border: '1px solid #e5e7eb',
-                  background: '#ffffff',
+                  border: '1px solid var(--card-border)',
+                  background: 'var(--card-bg)',
                   borderRadius: '8px',
                   padding: '6px',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#6b7280'
+                  color: 'var(--text-muted)'
                 }}
               >
                 <CloseIcon />

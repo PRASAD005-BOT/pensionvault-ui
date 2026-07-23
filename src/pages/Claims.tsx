@@ -94,13 +94,9 @@ export default function Claims(): JSX.Element {
       return;
     }
 
-    if (form.claimType === 'PartialWithdrawal') {
-      const remarksLower = (form.remarks || '').toLowerCase();
-      const hasValidReason = ['medical', 'housing', 'house', 'education', 'study', 'college', 'school', 'marriage', 'wedding'].some(keyword => remarksLower.includes(keyword));
-      if (!hasValidReason) {
-        setFormErr('Please provide a valid operational reason in remarks (e.g., Medical, Housing, Education, or Marriage).');
-        return;
-      }
+    if (!form.remarks) {
+      setFormErr('Please select a reason for withdrawal.');
+      return;
     }
 
     try {
@@ -151,10 +147,10 @@ export default function Claims(): JSX.Element {
         {loading ? <div style={{ padding: 40 }}><div className="spinner"/></div> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Claim ID</th><th>Member</th><th>Type</th><th>Eligible Amount</th><th>Claim Date</th><th>Status</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Claim ID</th><th>Member</th><th>Type</th><th>Eligible Amount</th><th>Claim Date</th><th>Status</th>{isAdminOrFundAdmin && <th>Actions</th>}</tr></thead>
               <tbody>
                 {filtered.length === 0 ? (
-                  <tr><td colSpan={7} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No claims found</td></tr>
+                  <tr><td colSpan={isAdminOrFundAdmin ? 7 : 6} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No claims found</td></tr>
                 ) : filtered.map(c => (
                   <tr key={c.claimId}>
                     <td className="mono">{c.claimId?.slice(0, 8)}…</td>
@@ -163,16 +159,20 @@ export default function Claims(): JSX.Element {
                     <td className="amount">{formatINR(c.eligibleAmount)}</td>
                     <td>{formatDate(c.claimDate)}</td>
                     <td><StatusBadge s={c.status} /></td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        {c.status === 'Submitted' && isAdminOrFundAdmin && <button className="btn btn-sm btn-outline" disabled={saving[c.claimId]} onClick={() => action(c.claimId, `/api/claims/${c.claimId}/review`)}>Review</button>}
-                        {c.status === 'UnderReview' && isAdminOrFundAdmin && <>
-                          <button className="btn btn-sm btn-success" disabled={saving[c.claimId]} onClick={() => action(c.claimId, `/api/claims/${c.claimId}/approve`)}>Approve</button>
-                          <button className="btn btn-sm btn-danger"  disabled={saving[c.claimId]} onClick={() => action(c.claimId, `/api/claims/${c.claimId}/reject`)}>Reject</button>
-                        </>}
-                        {c.status === 'Approved' && isAdminOrFundAdmin && <button className="btn btn-sm btn-primary" disabled={saving[c.claimId]} onClick={() => handleDisburse(c)}>Disburse</button>}
-                      </div>
-                    </td>
+                    {isAdminOrFundAdmin && (
+                      <td>
+                        <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                          {c.status === 'Submitted' && <button className="btn btn-sm btn-outline" disabled={saving[c.claimId]} onClick={() => action(c.claimId, `/api/claims/${c.claimId}/review`)}>Review</button>}
+                          {c.status === 'UnderReview' && <>
+                            <button className="btn btn-sm btn-success" disabled={saving[c.claimId]} onClick={() => action(c.claimId, `/api/claims/${c.claimId}/approve`)}>Approve</button>
+                            <button className="btn btn-sm btn-danger"  disabled={saving[c.claimId]} onClick={() => action(c.claimId, `/api/claims/${c.claimId}/reject`)}>Reject</button>
+                          </>}
+                          {c.status === 'Approved' && <button className="btn btn-sm btn-primary" disabled={saving[c.claimId]} onClick={() => handleDisburse(c)}>Disburse</button>}
+                          {c.status === 'Disbursed' && <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Completed</span>}
+                          {c.status === 'Rejected' && <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Rejected</span>}
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -193,7 +193,7 @@ export default function Claims(): JSX.Element {
             bottom: 0,
             width: '100vw',
             height: '100vh',
-            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
@@ -211,9 +211,10 @@ export default function Claims(): JSX.Element {
               maxHeight: '90vh',
               display: 'flex', 
               flexDirection: 'column',
-              backgroundColor: '#ffffff',
+              backgroundColor: 'var(--card-bg)',
+              border: '1px solid var(--card-border)',
               borderRadius: '16px',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
               overflow: 'hidden',
               position: 'relative'
             }}
@@ -227,20 +228,20 @@ export default function Claims(): JSX.Element {
                 alignItems: 'center'
               }}
             >
-              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: '#111827' }}>Submit New Claim</span>
+              <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>Submit New Claim</span>
               <button 
                 className="icon-btn" 
                 onClick={() => setModal(false)}
                 style={{
-                  border: '1px solid #e5e7eb',
-                  background: '#ffffff',
+                  border: '1px solid var(--card-border)',
+                  background: 'var(--card-bg)',
                   borderRadius: '8px',
                   padding: '6px',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#6b7280'
+                  color: 'var(--text-muted)'
                 }}
               >
                 <CloseIcon />
@@ -280,8 +281,15 @@ export default function Claims(): JSX.Element {
                 </div>
 
                 <div className="form-group" style={{ marginBottom: 16 }}>
-                  <label className="form-label">Remarks</label>
-                  <input className="form-input" placeholder="Optional remarks" value={form.remarks} onChange={e => setForm({ ...form, remarks: e.target.value })} />
+                  <label className="form-label">Reason for Withdrawal *</label>
+                  <select className="form-input" required value={form.remarks} onChange={e => setForm({ ...form, remarks: e.target.value })}>
+                    <option value="">Select reason</option>
+                    <option value="Medical">Medical</option>
+                    <option value="Housing">Housing</option>
+                    <option value="Education">Education</option>
+                    <option value="Marriage">Marriage</option>
+                    <option value="Others">Others</option>
+                  </select>
                 </div>
               </div>
 

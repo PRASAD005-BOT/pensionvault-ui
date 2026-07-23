@@ -457,9 +457,10 @@ export default function Investments(): JSX.Element {
         maxHeight: '90vh',
         display: 'flex',
         flexDirection: 'column',
-        backgroundColor: 'var(--card-bg, #ffffff)',
+        backgroundColor: 'var(--card-bg)',
+        border: '1px solid var(--card-border)',
         borderRadius: '12px',
-        boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)',
+        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
         overflow: 'hidden',
         position: 'relative'
       }}
@@ -468,7 +469,7 @@ export default function Investments(): JSX.Element {
         className="modal-head" 
         style={{ 
           padding: '20px 24px', 
-          borderBottom: '1px solid var(--card-border, #e5e7eb)',
+          borderBottom: '1px solid var(--card-border)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center'
@@ -538,7 +539,7 @@ export default function Investments(): JSX.Element {
           className="modal-foot" 
           style={{ 
             padding: '16px 24px', 
-            borderTop: '1px solid var(--card-border, #e5e7eb)', 
+            borderTop: '1px solid var(--card-border)',
             display: 'flex', 
             justifyContent: 'flex-end', 
             gap: '12px' 
@@ -633,9 +634,10 @@ export default function Investments(): JSX.Element {
         maxHeight: '90vh',
         display: 'flex',
         flexDirection: 'column',
-        backgroundColor: 'var(--card-bg, #ffffff)',
+        backgroundColor: 'var(--card-bg)',
+        border: '1px solid var(--card-border)',
         borderRadius: '12px',
-        boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)',
+        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
         overflow: 'hidden',
         position: 'relative'
       }}
@@ -644,7 +646,7 @@ export default function Investments(): JSX.Element {
         className="modal-head" 
         style={{ 
           padding: '20px 24px', 
-          borderBottom: '1px solid var(--card-border, #e5e7eb)',
+          borderBottom: '1px solid var(--card-border)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center'
@@ -698,7 +700,7 @@ export default function Investments(): JSX.Element {
           className="modal-foot" 
           style={{ 
             padding: '16px 24px', 
-            borderTop: '1px solid var(--card-border, #e5e7eb)', 
+            borderTop: '1px solid var(--card-border)',
             display: 'flex', 
             justifyContent: 'flex-end', 
             gap: '12px' 
@@ -716,19 +718,59 @@ export default function Investments(): JSX.Element {
 )}
 
       {/* Finalise Corpus Modal */}
-      {showFinaliseModal && (
-        <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) { setFinaliseModal(null); setErr(''); } }}>
-          <div className="modal" style={{ maxWidth: showFinaliseModal.isFinalised ? 380 : 420 }}>
-            <div className="modal-head">
-              <span className="modal-title">Finalise Corpus Record</span>
+      {showFinaliseModal && createPortal(
+        <div
+          className="modal-overlay"
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100vw',
+            height: '100vh',
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 999999,
+            padding: '20px',
+            boxSizing: 'border-box'
+          }}
+          onClick={e => { if (e.target === e.currentTarget) { setFinaliseModal(null); setErr(''); } }}
+        >
+          <div
+            className="modal"
+            style={{
+              width: '100%',
+              maxWidth: showFinaliseModal.isFinalised ? 380 : 420,
+              backgroundColor: 'var(--card-bg)',
+              border: '1px solid var(--card-border)',
+              borderRadius: '12px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
+              overflow: 'hidden',
+              position: 'relative'
+            }}
+          >
+            <div
+              className="modal-head"
+              style={{
+                padding: '20px 24px',
+                borderBottom: '1px solid var(--card-border)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <span className="modal-title" style={{ fontSize: '18px', fontWeight: 600 }}>Finalise Corpus Record</span>
               <button className="icon-btn" onClick={() => { setFinaliseModal(null); setErr(''); }}><CloseIcon /></button>
             </div>
             {showFinaliseModal.isFinalised ? (
               <div className="modal-body" style={{ padding: '20px 24px' }}>
                 <div style={{
-                  backgroundColor: '#fff1f2',
-                  border: '1px solid #fecdd3',
-                  color: '#e11d48',
+                  backgroundColor: 'rgba(225, 29, 72, 0.15)',
+                  border: '1px solid rgba(225, 29, 72, 0.3)',
+                  color: '#f43f5e',
                   padding: '14px 16px',
                   borderRadius: '10px',
                   fontSize: '14px',
@@ -739,14 +781,23 @@ export default function Investments(): JSX.Element {
               </div>
             ) : (
               <>
-                <div className="modal-body">
+                <div className="modal-body" style={{ padding: '20px 24px' }}>
                   {err && <div className="login-error" style={{ marginBottom: 12 }}>{err}</div>}
                   <p style={{ margin: '10px 0', fontSize: 15, color: 'var(--text-secondary)' }}>
                     Finalise corpus record dated <strong>{formatDate(showFinaliseModal.recordDate)}</strong>?
                     This will lock the record and cannot be undone.
                   </p>
                 </div>
-                <div className="modal-foot">
+                <div
+                  className="modal-foot"
+                  style={{
+                    padding: '16px 24px',
+                    borderTop: '1px solid var(--card-border)',
+                    display: 'flex',
+                    justifyContent: 'flex-end',
+                    gap: '12px'
+                  }}
+                >
                   <button className="btn btn-outline" onClick={() => { setFinaliseModal(null); setErr(''); }}>Cancel</button>
                   <button className="btn btn-primary" disabled={saving || showFinaliseModal.isFinalised} onClick={() => handleFinalise(showFinaliseModal.corpusId)}>
                     {saving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : 'Yes, Finalise'}
@@ -755,7 +806,8 @@ export default function Investments(): JSX.Element {
               </>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
