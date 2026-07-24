@@ -17,6 +17,7 @@ interface ProfileForm {
   industry: string;
   remittanceFrequency: string | number;
   contactDetails: string;
+  contactPhone: string;
 }
 
 export default function Profile(): JSX.Element {
@@ -47,7 +48,8 @@ export default function Profile(): JSX.Element {
     registrationNumber: '',
     industry: '',
     remittanceFrequency: 0,
-    contactDetails: ''
+    contactDetails: '',
+    contactPhone: ''
   });
 
   const loadProfile = async () => {
@@ -86,11 +88,15 @@ export default function Profile(): JSX.Element {
         const emp = await api.get('/api/employers/me');
         setProfile(emp.data);
         
-        let cleanedContact = emp.data.contactDetails || '';
+        let contactEmail = emp.data.contactDetails || '';
+        let contactPhone = '';
         try {
-          const parsed = JSON.parse(cleanedContact);
-          cleanedContact = parsed.email || parsed.phone || cleanedContact;
-        } catch { }
+          const parsed = JSON.parse(emp.data.contactDetails);
+          contactEmail = parsed.email || parsed.contactEmail || '';
+          contactPhone = parsed.phone || '';
+        } catch {
+          // Legacy plain-string contact details — treat the whole value as the email
+        }
 
         setForm(f => ({
           ...f,
@@ -99,7 +105,8 @@ export default function Profile(): JSX.Element {
           registrationNumber: emp.data.registrationNumber || '',
           industry: emp.data.industry || '',
           remittanceFrequency: emp.data.remittanceFrequency ?? 0,
-          contactDetails: cleanedContact
+          contactDetails: contactEmail,
+          contactPhone
         }));
       } else {
         setForm(f => ({ ...f, name: user?.name || '' }));
@@ -152,11 +159,15 @@ export default function Profile(): JSX.Element {
         const userUpdateData = { name: form.name };
         const response = await api.put('/api/users/me', userUpdateData);
         if (profile) {
+          const contactDetailsJson = JSON.stringify({
+            email: form.contactDetails.trim(),
+            phone: form.contactPhone.trim()
+          });
           const empUpdateData = {
             companyName: form.companyName,
             industry: form.industry,
             remittanceFrequency: form.remittanceFrequency,
-            contactDetails: form.contactDetails,
+            contactDetails: contactDetailsJson,
             status: profile.status
           };
           await api.put(`/api/employers/${profile.employerId}`, empUpdateData);
@@ -336,14 +347,19 @@ export default function Profile(): JSX.Element {
                     <select className="form-input" value={form.remittanceFrequency} onChange={e => setForm({ ...form, remittanceFrequency: parseInt(e.target.value, 10) })}>
                       <option value={0}>Monthly</option>
                       <option value={1}>Quarterly</option>
-                      <option value={2}>Annually</option>
                     </select>
                   </div>
                 </div>
 
-                <div className="form-group" style={{ marginBottom: 32 }}>
-                  <label className="form-label">Contact Details</label>
-                  <input className="form-input" placeholder="Email, Phone, Address, etc." value={form.contactDetails} onChange={e => setForm({ ...form, contactDetails: e.target.value })} />
+                <div className="profile-form-row" style={{ display: 'flex', gap: 20, marginBottom: 32 }}>
+                  <div className="form-group" style={{ flex: 1 }}>
+                    <label className="form-label">Contact Email</label>
+                    <input className="form-input" type="email" placeholder="e.g. hr@company.com" value={form.contactDetails} onChange={e => setForm({ ...form, contactDetails: e.target.value })} />
+                  </div>
+                  <div className="form-group" style={{ flex: 1 }}>
+                    <label className="form-label">Contact Phone</label>
+                    <input className="form-input" inputMode="numeric" maxLength={10} placeholder="10-digit mobile number" value={form.contactPhone} onChange={e => setForm({ ...form, contactPhone: e.target.value.replace(/\D/g, '').slice(0, 10) })} />
+                  </div>
                 </div>
 
                 <div className="profile-save-wrapper" style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -441,11 +457,11 @@ export default function Profile(): JSX.Element {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 20 }}>
                   <div className="form-group">
                     <label className="form-label">
-                      {user?.role === 'Member' ? 'Verification Code (Membership Number) *' : 'Verification Code (Portal Code) *'}
+                      {user?.role === 'Member' ? 'Verification Code (Membership Number) *' : 'Verification Code (Employer ID) *'}
                     </label>
-                    <input 
-                      className="form-input" 
-                      placeholder={user?.role === 'Member' ? 'e.g. PV-2026-00003' : 'e.g. 102426'} 
+                    <input
+                      className="form-input"
+                      placeholder={user?.role === 'Member' ? 'e.g. PV-2026-00003' : 'e.g. EMP-AB12CD'}
                       value={pwdVerificationCode} 
                       onChange={e => setPwdVerificationCode(e.target.value)} 
                       required 
@@ -505,6 +521,10 @@ export default function Profile(): JSX.Element {
             <div className="table-card profile-sidebar" style={{ width: 320, padding: 24 }}>
               <h3 style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 20 }}>Employer Summary</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>Employer ID</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--accent)', fontFamily: 'monospace' }}>{profile.employerCode || '—'}</div>
+                </div>
                 <div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>Registration Number</div>
                   <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'monospace' }}>{profile.registrationNumber}</div>

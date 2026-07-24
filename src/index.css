@@ -292,10 +292,12 @@ body {
   width: 16px; height: 16px;
   background: #fff;
   border-radius: 50%;
-  transition: transform 200ms ease;
+  transition: background 200ms ease;
   display: flex; align-items: center; justify-content: center;
 }
-.theme-toggle-btn.dark .theme-toggle-thumb { transform: translateX(18px); }
+/* Position the knob with flexbox (mirrors the off-state inset exactly) instead of a
+   fixed translateX, which could round past the track edge on some displays/zoom levels. */
+.theme-toggle-btn.dark .theme-toggle-thumb { margin-left: auto; }
 .sidebar-user {
   display: flex;
   align-items: center;
@@ -509,7 +511,11 @@ thead th {
   padding: 10px 10px;
   text-align: left;
   border-bottom: 1px solid var(--card-border);
-  white-space: nowrap;
+  /* Allow long headers to wrap within their column instead of overflowing into
+     the next one (the table uses table-layout: fixed with compressed columns). */
+  white-space: normal;
+  overflow-wrap: break-word;
+  vertical-align: bottom;
 }
 
 tbody tr {
@@ -528,6 +534,14 @@ tbody td {
 }
 tbody td.bold { color: var(--text-primary); font-weight: 600; }
 tbody td.mono { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 11px; }
+
+/* Fully centered table variant — every header and cell is centered horizontally
+   and vertically, so column names sit neatly above their data. Reduced padding
+   for a more compact layout. */
+.table-centered th,
+.table-centered td { text-align: center; vertical-align: middle; }
+.table-centered th { padding: 10px 6px; }
+.table-centered td { padding: 8px 6px; }
 
 /* ── Status Badges ── */
 .badge {
@@ -621,6 +635,18 @@ tbody td.mono { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 11px;
 .form-input:focus { border-color: var(--accent); }
 .form-input::placeholder { color: var(--text-muted); }
 select.form-input { cursor: pointer; }
+
+/* Calendar picker icon — keep visible (white) in dark mode */
+input[type="month"]::-webkit-calendar-picker-indicator,
+input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.85;
+  filter: invert(1);
+}
+[data-theme="light"] input[type="month"]::-webkit-calendar-picker-indicator,
+[data-theme="light"] input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: none;
+}
 .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 16px; }
 
 /* ── Modal ── */
@@ -1033,4 +1059,10 @@ select.form-input { cursor: pointer; }
   .profile-main-card { padding: 24px 20px !important; }
   .profile-save-wrapper { justify-content: center !important; }
   .profile-save-wrapper button { width: auto !important; padding: 0 40px !important; }
+}
+/* Hide the browser's native password reveal/clear buttons (Edge/IE ::-ms-reveal
+   and ::-ms-clear) so they don't duplicate the app's custom show/hide eye toggle. */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
 }

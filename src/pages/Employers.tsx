@@ -118,6 +118,21 @@ export default function Employers(): JSX.Element {
     setSaving(true); 
     setError('');
     try {
+      // Validate email format — TLD must be at least 3 chars (rejects incomplete ones like .co / .in)
+      const emailPattern = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{3,}$/;
+      if (form.contactEmail && !emailPattern.test(form.contactEmail.trim())) {
+        setError('Please enter a valid email address with a complete domain (e.g., hr@company.com).');
+        setSaving(false);
+        return;
+      }
+
+      // Validate phone length (if provided)
+      if (form.contactPhone && String(form.contactPhone).replace(/\D/g, '').length !== 10) {
+        setError('Please enter a valid 10-digit contact phone number.');
+        setSaving(false);
+        return;
+      }
+
       const code = form.portalJoinCode || Math.floor(100000 + Math.random() * 900000).toString();
       const contactDetails = JSON.stringify({
         email: form.contactEmail,
@@ -183,6 +198,12 @@ export default function Employers(): JSX.Element {
     const rawFreq = (emp as any).remittanceFrequency;
     const freqNum = typeof rawFreq === 'string' ? (rawFreq === 'Quarterly' ? 1 : 0) : Number(rawFreq ?? 0);
 
+    // sanitize phone from parsed contact details: keep only digits and last 10 if longer
+    try {
+      const onlyDigits = phone ? String(phone).replace(/\D/g, '') : '';
+      if (onlyDigits) phone = onlyDigits.length > 10 ? onlyDigits.slice(-10) : onlyDigits;
+    } catch { phone = phone; }
+
     setForm({
       employerCode: (emp as any).employerCode || '',
       companyName: emp.companyName || '',
@@ -216,7 +237,7 @@ export default function Employers(): JSX.Element {
     return str === 'active' || str === '0';
   };
 
-  const getFreqName = (f: string | number) => typeof f === 'number' ? { 0: 'Monthly', 1: 'Quarterly', 2: 'Annually' }[f] || f : f;
+  const getFreqName = (f: string | number) => typeof f === 'number' ? { 0: 'Monthly', 1: 'Quarterly' }[f] || f : f;
   
   const formatContact = (str: string) => {
     if (!str) return '—';
@@ -278,10 +299,10 @@ export default function Employers(): JSX.Element {
         <div className="table-card">
           <div className="table-header"><span className="table-title">Registered Employers ({employers.length})</span></div>
           <div className="table-wrap">
-            <table>
+            <table className="table-centered">
               <thead>
                 <tr>
-                  <th>Employer ID</th><th>Company Name</th><th>Registration No</th><th>Industry</th>
+                  <th>Company Name</th><th>Reg No</th><th>Industry</th>
                   <th>Contact</th><th>Remittance Freq</th><th>Members</th>
                   <th>Status</th><th>Actions</th>
                 </tr>
@@ -291,7 +312,6 @@ export default function Employers(): JSX.Element {
                   const active = isEmployerActive(emp.status);
                   return (
                     <tr key={emp.employerId}>
-                      <td className="mono bold" style={{ color: 'var(--accent)' }}>{emp.employerCode || '—'}</td>
                       <td className="bold">
                         <div>{emp.companyName}</div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
@@ -333,7 +353,21 @@ export default function Employers(): JSX.Element {
                       </td>
                       <td className="mono">{emp.registrationNumber}</td>
                       <td>{emp.industry || '—'}</td>
-                      <td>{formatContact(emp.contactDetails)}</td>
+                      <td>
+                        {(() => {
+                          try {
+                            const obj = JSON.parse(emp.contactDetails || '{}');
+                            return (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                {obj.email && <div>{obj.email}</div>}
+                                {obj.phone && <div>{obj.phone}</div>}
+                              </div>
+                            );
+                          } catch {
+                            return emp.contactDetails || '—';
+                          }
+                        })()}
+                      </td>
                       <td>{getFreqName(emp.remittanceFrequency)}</td>
                       <td>{emp.enrolledMemberCount ?? '—'}</td>
                       <td>
@@ -478,17 +512,28 @@ export default function Employers(): JSX.Element {
                   </div>
                   <div className="form-group">
                     <label className="form-label">Contact Phone</label>
-                    <input className="form-input" value={form.contactPhone} onChange={e => setForm({ ...form, contactPhone: e.target.value })} placeholder="+91 9876543210" />
+                    <input
+                      id="contact-phone"
+                      className="form-input"
+                      inputMode="tel"
+                      maxLength={10}
+                      value={form.contactPhone}
+                      onChange={e => {
+                        const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                        setForm({ ...form, contactPhone: digits });
+                      }}
+                      placeholder="e.g. 9876543210"
+                      title="Enter 10-digit phone number"
+                    />
                   </div>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Remittance Frequency</label>
-                    <select className="form-input" value={form.remittanceFrequency} onChange={e => setForm({ ...form, remittanceFrequency: e.target.value })}>
+                      <select className="form-input" value={form.remittanceFrequency} onChange={e => setForm({ ...form, remittanceFrequency: e.target.value })}>
                       <option value={0}>Monthly</option>
                       <option value={1}>Quarterly</option>
-                      <option value={2}>Annually</option>
                     </select>
                   </div>
                   <div className="form-group">

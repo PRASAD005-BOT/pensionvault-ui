@@ -740,12 +740,12 @@ export default function Annuity(): JSX.Element {
         <div className="table-header"><span className="table-title">All Annuity Plans</span></div>
         {loading ? <div style={{ padding: 40 }}><div className="spinner" /></div> : (
           <div className="table-wrap">
-            <table>
+            <table className="table-centered">
               <thead>
                 <tr>
                   <th>Member</th><th>Plan Type</th>
-                  <th style={{ textAlign: 'right' }}>Pension Purchase Value (₹)</th>
-                  <th style={{ textAlign: 'right' }}>Monthly Pension (₹)</th>
+                  <th>Pension Amount (₹)</th>
+                  <th>Monthly Pension (₹)</th>
                   <th>Start Date</th><th>Status</th><th>Actions</th>
                 </tr>
               </thead>
@@ -759,8 +759,8 @@ export default function Annuity(): JSX.Element {
                       <tr key={p.annuityId}>
                         <td className="bold">{p.memberName}</td>
                         <td><span className="badge badge-blue">{planLabel}</span></td>
-                        <td style={{ textAlign: 'right' }} className="amount">{formatINR(p.purchaseValue)}</td>
-                        <td style={{ textAlign: 'right' }} className="amount amount-positive bold">{formatINR(p.monthlyPension)}</td>
+                        <td className="amount">{formatINR(p.purchaseValue)}</td>
+                        <td className="amount amount-positive bold">{formatINR(p.monthlyPension)}</td>
                         <td>{formatDate(p.annuityStartDate)}</td>
                         <td>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>

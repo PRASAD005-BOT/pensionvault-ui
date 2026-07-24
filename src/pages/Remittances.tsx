@@ -56,12 +56,33 @@ const formatPeriod = (periodStr: string): string => {
     }
   }
 
+  // Range format produced by the quarterly picker: "YYYY-MM~YYYY-MM"
+  const rangeMatch = cleanStr.match(/^(\d{4})-(\d{2})~(\d{4})-(\d{2})$/);
+  if (rangeMatch) {
+    const opt: Intl.DateTimeFormatOptions = { month: 'short', year: 'numeric' };
+    const start = new Date(parseInt(rangeMatch[1]), parseInt(rangeMatch[2]) - 1, 1);
+    const end = new Date(parseInt(rangeMatch[3]), parseInt(rangeMatch[4]) - 1, 1);
+    return `${start.toLocaleDateString('en-IN', opt)} - ${end.toLocaleDateString('en-IN', opt)}`;
+  }
+
   const monthMatch = cleanStr.match(/^(\d{4})-(\d{2})/);
   if (monthMatch) {
     return `${monthMatch[1]}-${monthMatch[2]}`;
   }
 
   return cleanStr;
+};
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'];
+
+// Given a year and 0-indexed start month, build the quarter (start + next 2 months).
+const buildQuarter = (year: number, startMonth: number): { value: string; label: string } => {
+  const start = new Date(year, startMonth, 1);
+  const end = new Date(year, startMonth + 2, 1); // rolls into next year automatically
+  const fmt = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const label = `${MONTH_NAMES[start.getMonth()]} ${start.getFullYear()} – ${MONTH_NAMES[end.getMonth()]} ${end.getFullYear()}`;
+  return { value: `${fmt(start)}~${fmt(end)}`, label };
 };
 
 export default function Remittances(): JSX.Element {
@@ -73,7 +94,9 @@ export default function Remittances(): JSX.Element {
   const [members, setMembers] = useState<Member[]>([]);
   
   const [isQuarterlyMode, setIsQuarterlyMode] = useState<boolean>(false);
-  
+  const [quarterYear, setQuarterYear] = useState<number>(2026);
+  const [quarterStartMonth, setQuarterStartMonth] = useState<number>(0); // 0 = January
+
   const [form, setForm] = useState<RemittanceForm>({
     memberId: '',
     payrollPeriod: '2026-07',
@@ -285,7 +308,20 @@ export default function Remittances(): JSX.Element {
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           {canManageShortfalls && (
-            <button className="btn btn-outline" onClick={loadShortfallRequests}>
+            <button
+              onClick={loadShortfallRequests}
+              style={{
+                backgroundColor: '#dc2626',
+                color: '#ffffff',
+                padding: '10px 16px',
+                borderRadius: 10,
+                border: 'none',
+                boxShadow: '0 8px 20px rgba(220,38,38,0.12)',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+              title="View shortfall requests"
+            >
               Shortfall Requests
             </button>
           )}
@@ -465,7 +501,7 @@ export default function Remittances(): JSX.Element {
                       Monthly
                     </label>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
-                      <input type="radio" name="periodType" checked={isQuarterlyMode} onChange={() => { setIsQuarterlyMode(true); setForm({ ...form, payrollPeriod: '2026-Q1' }); }} />
+                      <input type="radio" name="periodType" checked={isQuarterlyMode} onChange={() => { setIsQuarterlyMode(true); setForm({ ...form, payrollPeriod: buildQuarter(quarterYear, quarterStartMonth).value }); }} />
                       Quarterly
                     </label>
                   </div>
@@ -483,12 +519,28 @@ export default function Remittances(): JSX.Element {
                       style={{ cursor: 'pointer' }}
                     />
                   ) : (
-                    <select className="form-input" value={form.payrollPeriod} onChange={e => setForm({ ...form, payrollPeriod: e.target.value })} required>
-                      <option value="2026-Q1">Q1 2026 (Jan - Mar)</option>
-                      <option value="2026-Q2">Q2 2026 (Apr - Jun)</option>
-                      <option value="2026-Q3">Q3 2026 (Jul - Sep)</option>
-                      <option value="2026-Q4">Q4 2026 (Oct - Dec)</option>
-                    </select>
+                    <>
+                      <input
+                        type="month"
+                        className="form-input"
+                        value={`${quarterYear}-${String(quarterStartMonth + 1).padStart(2, '0')}`}
+                        onChange={e => {
+                          if (!e.target.value) return;
+                          const [y, m] = e.target.value.split('-').map(Number);
+                          setQuarterYear(y);
+                          setQuarterStartMonth(m - 1);
+                          setForm({ ...form, payrollPeriod: buildQuarter(y, m - 1).value });
+                        }}
+                        required
+                        style={{ cursor: 'pointer' }}
+                      />
+                      <div style={{ marginTop: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
+                        Quarter:&nbsp;
+                        <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                          {buildQuarter(quarterYear, quarterStartMonth).label}
+                        </span>
+                      </div>
+                    </>
                   )}
                 </div>
 

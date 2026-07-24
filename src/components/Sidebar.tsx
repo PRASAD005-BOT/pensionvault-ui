@@ -115,8 +115,8 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
                                 style={{
                                     display: 'block', width: 16, height: 16, borderRadius: '50%',
                                     background: theme === 'dark' ? '#fff' : 'var(--accent)',
-                                    transform: theme === 'dark' ? 'translateX(18px)' : 'none',
-                                    transition: 'all var(--transition)'
+                                    marginLeft: theme === 'dark' ? 'auto' : 0,
+                                    transition: 'background var(--transition)'
                                 }}
                             />
                         </button>

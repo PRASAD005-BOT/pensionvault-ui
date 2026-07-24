@@ -485,11 +485,11 @@ function AdminDashboard(): JSX.Element {
 
       <div className="stats-grid">
         <StatCard label="Total Members" value={loading ? '—' : stats.members.toLocaleString('en-IN')}
-          color="blue" trend="12%" trendUp
+          color="blue"
           icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>}
         />
         <StatCard label="Fund Corpus" value={loading ? '—' : formatINR(stats.corpus)}
-          color="green" trend="8.3%" trendUp
+          color="green"
           icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></svg>}
         />
         <StatCard label="Pending Claims" value={loading ? '—' : stats.claims}
@@ -497,7 +497,7 @@ function AdminDashboard(): JSX.Element {
           icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>}
         />
         <StatCard label="Monthly Remittances" value={loading ? '—' : formatINR(stats.remittances)}
-          color="purple" trend="5%" trendUp
+          color="purple"
           icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>}
         />
       </div>

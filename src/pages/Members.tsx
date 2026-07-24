@@ -27,6 +27,7 @@ interface MemberForm {
   dateOfBirth: string;
   gender: string;
   nationalIdRef: string;
+  idType: 'aadhar' | 'pan';
   employerId: string;
   joiningDate: string;
   userId: string;
@@ -37,11 +38,13 @@ interface MemberForm {
 }
 
 const NOMINEE_RELATIONS = ['Spouse', 'Child', 'Parent', 'Sibling', 'Other'];
-const NATIONAL_ID_PATTERN = /^(\d{12}|[A-Za-z]{5}\d{4}[A-Za-z])$/;
+const AADHAR_PATTERN = /^\d{12}$/;
+const PAN_PATTERN = /^[A-Za-z]{5}\d{4}[A-Za-z]$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
 
 const emptyForm: MemberForm = {
   memberId: '', membershipNumber: '', name: '', email: '',
-  dateOfBirth: '', gender: 'Male', nationalIdRef: '', employerId: '',
+  dateOfBirth: '', gender: 'Male', nationalIdRef: '', idType: 'aadhar', employerId: '',
   joiningDate: '', userId: '', nomineeName: '', nomineeRelation: '', nomineeRelationOther: '', nomineeBankAccount: '',
 };
 
@@ -139,9 +142,36 @@ export default function Members(): JSX.Element {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault(); setError('');
-    if (form.nationalIdRef.trim() && !NATIONAL_ID_PATTERN.test(form.nationalIdRef.trim())) {
-      setError('Enter a valid 12-digit national ID or 10-character reference.');
+
+    // Email validation
+    if (!EMAIL_PATTERN.test(form.email.trim())) {
+      setError('Enter a valid email address (e.g., user@example.com).');
       return;
+    }
+
+    // Date of Birth and Joining Date validation
+    const dob = new Date(form.dateOfBirth);
+    const joining = new Date(form.joiningDate);
+    if (joining < dob) {
+      setError('Joining date cannot be before date of birth.');
+      return;
+    }
+    const ageAtJoining = joining.getFullYear() - dob.getFullYear();
+    const monthDiff = joining.getMonth() - dob.getMonth();
+    const actualAge = monthDiff < 0 ? ageAtJoining - 1 : ageAtJoining;
+    if (actualAge < 20) {
+      setError('Member must be at least 20 years old at the time of joining.');
+      return;
+    }
+
+    // National ID validation
+    if (form.nationalIdRef.trim()) {
+      const pattern = form.idType === 'aadhar' ? AADHAR_PATTERN : PAN_PATTERN;
+      if (!pattern.test(form.nationalIdRef.trim())) {
+        const idLabel = form.idType === 'aadhar' ? '12-digit Aadhar number' : '10-character PAN';
+        setError(`Enter a valid ${idLabel}.`);
+        return;
+      }
     }
     setSaving(true);
     try {
@@ -243,6 +273,7 @@ export default function Members(): JSX.Element {
       joiningDate: m.joiningDate?.split('T')[0] || '',
       userId: m.userId || '',
       email: m.email || '',
+      idType: 'aadhar',
       nomineeName: nomName,
       nomineeRelation: nomRel,
       nomineeRelationOther: nomRelOther,
@@ -263,6 +294,7 @@ export default function Members(): JSX.Element {
       joiningDate: m.joiningDate?.split('T')[0] || '',
       userId: m.userId || '',
       email: m.email || '',
+      idType: 'aadhar',
       nomineeName: '',
       nomineeRelation: '',
       nomineeRelationOther: '',
@@ -480,9 +512,47 @@ export default function Members(): JSX.Element {
                         </select>
                       </div>
                       <div className="form-group" style={{ marginBottom: 16 }}>
-                        <label className="form-label">National ID / Reference</label>
-                        <input className="form-input" maxLength={12} placeholder="AAAPK1234C" value={form.nationalIdRef} onChange={e => setForm({ ...form, nationalIdRef: e.target.value.slice(0, 12) })} />
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>12-digit national ID or 10-character reference.</div>
+                        <label className="form-label">National ID</label>
+                        <div style={{ display: 'flex', gap: 24, marginTop: 8, marginBottom: 10 }}>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                            <input
+                              type="radio"
+                              name="idType"
+                              checked={form.idType === 'aadhar'}
+                              onChange={() => setForm({ ...form, idType: 'aadhar', nationalIdRef: '' })}
+                            />
+                            <span>Aadhar</span>
+                          </label>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                            <input
+                              type="radio"
+                              name="idType"
+                              checked={form.idType === 'pan'}
+                              onChange={() => setForm({ ...form, idType: 'pan', nationalIdRef: '' })}
+                            />
+                            <span>PAN</span>
+                          </label>
+                        </div>
+                        <input
+                          className="form-input"
+                          maxLength={form.idType === 'aadhar' ? 12 : 10}
+                          placeholder={form.idType === 'aadhar' ? 'Enter 12-digit Aadhar number' : 'Enter 10-character PAN (e.g. AAAPK1234C)'}
+                          value={form.nationalIdRef}
+                          onChange={e => {
+                            const raw = e.target.value;
+                            const cleaned = form.idType === 'aadhar'
+                              ? raw.replace(/\D/g, '').slice(0, 12)
+                              : raw.toUpperCase().slice(0, 10);
+                            setForm({ ...form, nationalIdRef: cleaned });
+                          }}
+                        />
+                        {form.nationalIdRef.trim() && !(form.idType === 'aadhar' ? AADHAR_PATTERN : PAN_PATTERN).test(form.nationalIdRef.trim()) && (
+                          <div style={{ fontSize: 12, color: 'var(--danger, #dc2626)', marginTop: 6 }}>
+                            {form.idType === 'aadhar'
+                              ? 'Aadhar must be exactly 12 digits.'
+                              : 'PAN must be 10 characters: 5 letters, 4 digits, 1 letter (e.g. AAAPK1234C).'}
+                          </div>
+                        )}
                       </div>
                     </>
                   )}
