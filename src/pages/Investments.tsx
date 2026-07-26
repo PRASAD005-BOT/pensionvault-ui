@@ -1,11 +1,34 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell, Rectangle } from 'recharts';
 import api, { formatINR, formatDate } from '../api';
-import { useAuth } from '../context';
+import { useAuth, useTheme } from '../context';
 import { FundScheme } from '../types';
 
 const COLORS = ['#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#06b6d4'];
+
+// Custom active-bar shape: on hover the bar grows slightly outward from its baseline
+// (a smooth "pop-out" magnify) and brightens with a matching-color outline. Theme-agnostic
+// because it derives its colour from the bar/cell itself.
+const ActiveBar = (props: any): JSX.Element => {
+  const { x, y, width, height, radius, fill, payload } = props;
+  const barColor = fill || payload?.color || 'var(--accent)';
+  const grow = 3; // px of magnification on each exposed edge
+  return (
+    <Rectangle
+      x={x - grow}
+      y={y - grow}
+      width={width + grow * 2}
+      height={height + grow} // bottom stays pinned to the axis baseline
+      radius={radius}
+      fill={barColor}
+      fillOpacity={0.95}
+      stroke={barColor}
+      strokeOpacity={0.9}
+      strokeWidth={1}
+    />
+  );
+};
 
 const CloseIcon = (): JSX.Element => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -21,6 +44,8 @@ interface InvestmentForm {
   currentValue: string | number;
   yieldEarned: string | number;
 }
+
+const EMPTY_FORM: InvestmentForm = { schemeId: '', assetClass: 'GovernmentSecurities', investmentAmount: '', allocationPercent: '', currentValue: '', yieldEarned: '' };
 
 interface CorpusForm {
   schemeId: string;
@@ -49,6 +74,8 @@ const CustomXAxisTick = (props: any) => {
 
 export default function Investments(): JSX.Element {
   const { user } = useAuth();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
   const [portfolios, setPortfolios] = useState<any[]>([]);
   const [corpus, setCorpus] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -56,11 +83,14 @@ export default function Investments(): JSX.Element {
   const [showCorpusModal, setCorpusModal] = useState<boolean>(false);
   const [editPortfolio, setEditPortfolio] = useState<any | null>(null);
   const [showFinaliseModal, setFinaliseModal] = useState<any | null>(null);
-  const [form, setForm] = useState<InvestmentForm>({ schemeId: '', assetClass: 'GovernmentSecurities', investmentAmount: '', allocationPercent: '', currentValue: '', yieldEarned: '' });
+  const [form, setForm] = useState<InvestmentForm>(EMPTY_FORM);
   const [corpusForm, setCorpusForm] = useState<CorpusForm>({ schemeId: '', totalContributions: '', totalWithdrawals: '', investmentIncome: '', managementExpenses: '' });
   const [schemes, setSchemes] = useState<FundScheme[]>([]);
   const [saving, setSaving] = useState<boolean>(false);
   const [err, setErr] = useState<string>('');
+  const [pageErr, setPageErr] = useState<string>('');
+  const [allocEditMode, setAllocEditMode] = useState<boolean>(false);
+  const [allocDraft, setAllocDraft] = useState<Record<string, string>>({});
 
   const isInvestmentOfficer = user?.role === 'InvestmentOfficer' || user?.role === 'Admin' || user?.role === 'FundAdmin';
 
@@ -86,15 +116,19 @@ export default function Investments(): JSX.Element {
   useEffect(() => { load(); }, []);
 
   const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault(); setErr(''); 
-    
-    const currentAllocation = parseFloat(String(form.allocationPercent)) || 0;
-    const others = portfolios.filter(p => !editPortfolio || p.portfolioId !== editPortfolio.portfolioId);
-    const othersSum = others.reduce((sum, p) => sum + (parseFloat(p.allocationPercent) || 0), 0);
-    const totalAlloc = othersSum + currentAllocation;
-    
-    if (Math.abs(totalAlloc - 100) > 0.01) {
-      setErr(`Total allocation percentage must equal 100%. Currently it is ${totalAlloc}%. Please adjust the values to make it exactly 100%.`);
+    e.preventDefault(); setErr('');
+
+    const invested = parseFloat(String(form.investmentAmount)) || 0;
+    const current = parseFloat(String(form.currentValue)) || invested;
+    // Yield Earned is always derived: Current Value - Invested Value.
+    const yieldEarned = current - invested;
+
+    // Existing allocations + this new item must be <= 100%. Error only if it strictly exceeds 100%.
+    const newAlloc = parseFloat(String(form.allocationPercent)) || 0;
+    const existingAlloc = portfolios.reduce((sum, p) => sum + (parseFloat(p.allocationPercent) || 0), 0);
+    const projectedTotal = existingAlloc + newAlloc;
+    if (!editPortfolio && projectedTotal > 100.005) {
+      setErr(`Total allocation cannot exceed 100%. Current total with this item is ${projectedTotal.toFixed(2)}%.`);
       return;
     }
 
@@ -104,9 +138,9 @@ export default function Investments(): JSX.Element {
       const payload = {
         schemeId,
         assetClass: form.assetClass,
-        investedValue: parseFloat(String(form.investmentAmount)) || 0,
-        currentValue: parseFloat(String(form.currentValue)) || parseFloat(String(form.investmentAmount)) || 0,
-        yieldEarned: parseFloat(String(form.yieldEarned)) || 0,
+        investedValue: invested,
+        currentValue: current,
+        yieldEarned,
         allocationPercent: parseFloat(String(form.allocationPercent)) || 0
       };
       if (editPortfolio) {
@@ -115,9 +149,49 @@ export default function Investments(): JSX.Element {
         await api.post('/api/portfolios', payload);
       }
       setModal(false); setEditPortfolio(null);
-      setForm({ schemeId: '', assetClass: 'GovernmentSecurities', investmentAmount: '', allocationPercent: '', currentValue: '', yieldEarned: '' });
+      setForm(EMPTY_FORM);
+      setPageErr('');
       load();
-    } catch (er: any) { setErr(er.response?.data?.message || 'Failed to save investment.'); }
+    } catch (er: any) { setErr(er.response?.data?.error || er.response?.data?.message || 'Failed to save investment.'); }
+    finally { setSaving(false); }
+  };
+
+  // ---- Bulk allocation editing ----
+  const openAddInvestment = () => {
+    setPageErr('');
+    setEditPortfolio(null);
+    setForm(EMPTY_FORM);
+    setErr('');
+    setModal(true);
+  };
+
+  const enterAllocEdit = () => {
+    const draft: Record<string, string> = {};
+    portfolios.forEach(p => { draft[p.portfolioId] = String(p.allocationPercent ?? 0); });
+    setAllocDraft(draft);
+    setAllocEditMode(true);
+    setPageErr('');
+  };
+
+  const cancelAllocEdit = () => { setAllocEditMode(false); setAllocDraft({}); };
+
+  const allocDraftTotal = Object.values(allocDraft).reduce((s, v) => s + (parseFloat(v) || 0), 0);
+  // Bulk allocation may total anything up to 100% — it does NOT have to equal 100% exactly.
+  const allocValid = allocDraftTotal <= 100.005;
+
+  const saveAllocations = async () => {
+    if (!allocValid) return;
+    setSaving(true); setPageErr('');
+    try {
+      await Promise.all(portfolios.map(p => api.put(`/api/portfolios/${p.portfolioId}`, {
+        allocationPercent: parseFloat(allocDraft[p.portfolioId]) || 0,
+        investedValue: p.investedValue || 0,
+        currentValue: p.currentValue || 0,
+        yieldEarned: (p.currentValue || 0) - (p.investedValue || 0)
+      })));
+      setAllocEditMode(false); setAllocDraft({});
+      await load();
+    } catch (er: any) { setPageErr(er.response?.data?.error || er.response?.data?.message || 'Failed to save allocation changes.'); }
     finally { setSaving(false); }
   };
 
@@ -160,19 +234,6 @@ export default function Investments(): JSX.Element {
     finally { setSaving(false); }
   };
 
-  const openEditPortfolio = (p: any) => {
-    setEditPortfolio(p);
-    setForm({
-      schemeId: p.schemeId || '',
-      assetClass: p.assetClass || 'GovernmentSecurities',
-      investmentAmount: p.investedValue || '',
-      currentValue: p.currentValue || '',
-      yieldEarned: p.yieldEarned || '',
-      allocationPercent: p.allocationPercent || ''
-    });
-    setModal(true);
-  };
-
   const toLabel = (s: string) => s ? String(s).replace(/([A-Z])/g, ' $1').trim() : 'Unknown';
 
   const aggregatedPortfolios = Object.values(portfolios.reduce((acc: any, p: any) => {
@@ -199,13 +260,15 @@ export default function Investments(): JSX.Element {
         {isInvestmentOfficer && (
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn btn-outline" onClick={() => setCorpusModal(true)}>Add Corpus Record</button>
-            <button className="btn btn-primary" onClick={() => { setEditPortfolio(null); setForm({ schemeId: '', assetClass: 'GovernmentSecurities', investmentAmount: '', allocationPercent: '', currentValue: '', yieldEarned: '' }); setModal(true); }}>
+            <button className="btn btn-primary" onClick={openAddInvestment}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               Add Investment
             </button>
           </div>
         )}
       </div>
+
+      {pageErr && <div className="login-error" style={{ marginBottom: 16 }}>{pageErr}</div>}
 
       {/* Stats */}
       <div style={{ display: 'flex', gap: 16, marginBottom: 24, flexWrap: 'wrap' }}>
@@ -243,8 +306,12 @@ export default function Investments(): JSX.Element {
                   height={55}
                 />
                 <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} tickFormatter={v => `₹${(v / 100000).toFixed(0)}L`} width={48} />
-                <Tooltip formatter={(v: number) => formatINR(v)} contentStyle={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: 6, fontSize: 12 }} />
-                <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                <Tooltip
+                  formatter={(v: number) => formatINR(v)}
+                  contentStyle={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: 6, fontSize: 12 }}
+                  cursor={{ fill: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.05)' }}
+                />
+                <Bar dataKey="value" radius={[4, 4, 0, 0]} activeBar={<ActiveBar />}>
                   {chartData.map((d, i) => <Cell key={i} fill={d.color} />)}
                 </Bar>
               </BarChart>
@@ -333,22 +400,41 @@ export default function Investments(): JSX.Element {
 
       {/* Portfolio Detail Table */}
       <div className="table-card">
-        <div className="table-header"><span className="table-title">Individual Investments</span></div>
+        <div className="table-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span className="table-title">Individual Investments</span>
+          {isInvestmentOfficer && portfolios.length > 0 && (
+            allocEditMode ? (
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button className="btn btn-sm btn-outline" onClick={cancelAllocEdit} disabled={saving}>Cancel</button>
+                <button
+                  className="btn btn-sm btn-primary"
+                  onClick={saveAllocations}
+                  disabled={!allocValid || saving}
+                  title={allocValid ? 'Save allocation changes' : 'Total allocation cannot exceed 100%'}
+                >
+                  {saving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : 'Save Changes'}
+                </button>
+              </div>
+            ) : (
+              <button className="btn btn-sm btn-outline" onClick={enterAllocEdit}>Edit Allocation</button>
+            )
+          )}
+        </div>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Asset Class</th><th>Scheme</th>
+                <th>Category / Asset Type</th>
+                <th>Scheme</th>
                 <th style={{ textAlign: 'right' }}>Invested (₹)</th>
                 <th style={{ textAlign: 'right' }}>Current (₹)</th>
                 <th style={{ textAlign: 'right' }}>Yield (₹)</th>
-                <th>Allocation %</th>
-                {isInvestmentOfficer && <th>Action</th>}
+                <th style={{ textAlign: 'right' }}>Allocation %</th>
               </tr>
             </thead>
             <tbody>
               {portfolios.length === 0
-                ? <tr><td colSpan={7} style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No investments recorded</td></tr>
+                ? <tr><td colSpan={6} style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No investments recorded</td></tr>
                 : portfolios.map(p => (
                   <tr key={p.portfolioId}>
                     <td><span className="badge badge-blue">{toLabel(p.assetClass)}</span></td>
@@ -356,13 +442,37 @@ export default function Investments(): JSX.Element {
                     <td style={{ textAlign: 'right' }} className="amount">{formatINR(p.investedValue)}</td>
                     <td style={{ textAlign: 'right' }} className="amount amount-positive">{formatINR(p.currentValue)}</td>
                     <td className="amount" style={{ textAlign: 'right', color: (p.yieldEarned || 0) >= 0 ? 'var(--success)' : 'var(--danger)' } as React.CSSProperties}>{formatINR(p.yieldEarned || 0)}</td>
-                    <td>{p.allocationPercent?.toFixed(1) || 0}%</td>
-                    {isInvestmentOfficer && (
-                      <td><button className="btn btn-sm btn-outline" onClick={() => openEditPortfolio(p)}>Edit</button></td>
-                    )}
+                    <td style={{ textAlign: 'right' }}>
+                      {allocEditMode ? (
+                        <input
+                          className="form-input"
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.01"
+                          value={allocDraft[p.portfolioId] ?? ''}
+                          onChange={e => setAllocDraft(d => ({ ...d, [p.portfolioId]: e.target.value }))}
+                          style={{ width: 90, padding: '4px 8px', textAlign: 'right', display: 'inline-block' }}
+                        />
+                      ) : (
+                        `${p.allocationPercent?.toFixed(1) || 0}%`
+                      )}
+                    </td>
                   </tr>
                 ))}
             </tbody>
+            {allocEditMode && portfolios.length > 0 && (
+              <tfoot>
+                <tr style={{ borderTop: '2px solid var(--card-border)' }}>
+                  <td colSpan={5} style={{ textAlign: 'right', padding: '12px 8px', fontWeight: 600 }}>
+                    Total Allocation:
+                  </td>
+                  <td style={{ textAlign: 'right', padding: '12px 8px', fontWeight: 700, color: allocValid ? 'var(--success)' : 'var(--danger)' }}>
+                    {allocDraftTotal.toFixed(2)}% / 100%
+                  </td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       </div>
@@ -491,7 +601,7 @@ export default function Investments(): JSX.Element {
           }}
         >
           {err && <div className="login-error" style={{ marginBottom: 16 }}>{err}</div>}
-          
+
           <div className="form-group" style={{ marginBottom: 16 }}>
             <label className="form-label">Scheme *</label>
             <select className="form-input" value={form.schemeId} onChange={e => setForm({ ...form, schemeId: e.target.value })}>
@@ -501,7 +611,7 @@ export default function Investments(): JSX.Element {
           </div>
 
           <div className="form-group" style={{ marginBottom: 16 }}>
-            <label className="form-label">Asset Class *</label>
+            <label className="form-label">Category / Asset Type *</label>
             <select className="form-input" value={form.assetClass} onChange={e => setForm({ ...form, assetClass: e.target.value })}>
               <option value="GovernmentSecurities">Government Securities</option>
               <option value="CorporateBonds">Corporate Bonds</option>
@@ -525,7 +635,22 @@ export default function Investments(): JSX.Element {
 
             <div className="form-group" style={{ marginBottom: 16 }}>
               <label className="form-label">Yield Earned (₹)</label>
-              <input className="form-input" type="number" step="0.01" value={String(form.yieldEarned)} onChange={e => setForm({ ...form, yieldEarned: e.target.value })} />
+              {(() => {
+                const invested = parseFloat(String(form.investmentAmount)) || 0;
+                const current = parseFloat(String(form.currentValue)) || 0;
+                const y = current - invested;
+                return (
+                  <input
+                    className="form-input"
+                    type="text"
+                    readOnly
+                    tabIndex={-1}
+                    value={y.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    title="Auto-calculated: Current Value − Invested Value"
+                    style={{ cursor: 'not-allowed', background: 'rgba(0,0,0,0.03)', color: y >= 0 ? 'var(--success)' : 'var(--danger)', fontWeight: 600 }}
+                  />
+                );
+              })()}
             </div>
 
             <div className="form-group" style={{ marginBottom: 16 }}>

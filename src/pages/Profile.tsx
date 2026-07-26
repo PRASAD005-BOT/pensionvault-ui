@@ -109,7 +109,16 @@ export default function Profile(): JSX.Element {
           contactPhone
         }));
       } else {
-        setForm(f => ({ ...f, name: user?.name || '' }));
+        // Staff roles (Admin, FundAdmin, Compliance, InvestmentOfficer/IO) have no extended
+        // member/employer profile — hydrate from the basic user endpoint, falling back to
+        // the logged-in user's session/token data so the form always renders.
+        try {
+          const me = await api.get('/api/users/me');
+          setProfile(me.data);
+          setForm(f => ({ ...f, name: me.data?.name || user?.name || '' }));
+        } catch {
+          setForm(f => ({ ...f, name: user?.name || '' }));
+        }
       }
     } catch (err) {
       console.error(err);
@@ -250,6 +259,14 @@ export default function Profile(): JSX.Element {
     }
   };
 
+  // Friendly, space-separated role label (e.g. "InvestmentOfficer"/"IO" -> "Investment Officer").
+  const rawRole = String(user?.role || '');
+  const roleLabel = (rawRole === 'InvestmentOfficer' || rawRole === 'IO')
+    ? 'Investment Officer'
+    : rawRole.replace(/([A-Z])/g, ' $1').trim();
+
+  const isStaffRole = ['Admin', 'FundAdmin', 'Compliance', 'InvestmentOfficer', 'IO'].includes(rawRole);
+
   if (loading) return <div className="page-body"><div className="spinner" style={{ marginTop: 40 }} /></div>;
 
   return (
@@ -295,11 +312,11 @@ export default function Profile(): JSX.Element {
               </div>
             </div>
             
-            {user?.role === 'Admin' || user?.role === 'FundAdmin' || user?.role === 'Compliance' ? (
+            {isStaffRole ? (
               <form onSubmit={handleSave}>
                 {error && <div className="lp-error" style={{ marginBottom: 24, padding: 12, background: 'var(--danger-subtle)', color: 'var(--danger)', borderRadius: 'var(--radius-md)', fontSize: 13, fontWeight: 500 }}>{error}</div>}
                 {success && <div style={{ marginBottom: 24, padding: 12, background: 'var(--success-subtle)', color: 'var(--success)', borderRadius: 'var(--radius-md)', fontSize: 13, fontWeight: 500 }}>{success}</div>}
-                
+
                 <div className="form-group" style={{ marginBottom: 20 }}>
                   <label className="form-label">Full Name *</label>
                   <input className="form-input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
@@ -307,7 +324,7 @@ export default function Profile(): JSX.Element {
 
                 <div className="form-group" style={{ marginBottom: 32 }}>
                   <label className="form-label">Role</label>
-                  <input className="form-input" value={user?.role} disabled />
+                  <input className="form-input" value={roleLabel} disabled />
                 </div>
 
                 <div className="profile-save-wrapper" style={{ display: 'flex', justifyContent: 'flex-end' }}>
