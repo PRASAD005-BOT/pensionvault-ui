@@ -144,6 +144,9 @@ export interface Investment {
   portfolioId: string;
   schemeId: string;
   schemeName?: string;
+  allocationPercent?: number;
+  investedValue?: number;
+  yieldEarned?: number;
   assetClass: string;
   assetName: string;
   quantity: number;
