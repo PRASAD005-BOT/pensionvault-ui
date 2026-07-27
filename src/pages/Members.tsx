@@ -24,6 +24,7 @@ interface MemberForm {
   membershipNumber: string;
   name: string;
   email: string;
+  phone: string;
   dateOfBirth: string;
   gender: string;
   nationalIdRef: string;
@@ -43,7 +44,7 @@ const PAN_PATTERN = /^[A-Za-z]{5}\d{4}[A-Za-z]$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
 
 const emptyForm: MemberForm = {
-  memberId: '', membershipNumber: '', name: '', email: '',
+  memberId: '', membershipNumber: '', name: '', email: '', phone: '',
   dateOfBirth: '', gender: 'Male', nationalIdRef: '', idType: 'aadhar', employerId: '',
   joiningDate: '', userId: '', nomineeName: '', nomineeRelation: '', nomineeRelationOther: '', nomineeBankAccount: '',
 };
@@ -93,14 +94,7 @@ export default function Members(): JSX.Element {
 
   const getPortalCode = (emp: Employer | undefined) => {
     if (!emp) return '—';
-    const contactDetails = (emp as any).contactDetails;
-    if (!contactDetails) return getFallbackCode(emp.employerId);
-    try {
-      const obj = JSON.parse(contactDetails || '{}');
-      return obj.portalJoinCode || getFallbackCode(emp.employerId);
-    } catch {
-      return getFallbackCode(emp.employerId);
-    }
+    return emp.portalJoinCode || getFallbackCode(emp.employerId);
   };
 
   useEffect(() => {
@@ -175,12 +169,7 @@ export default function Members(): JSX.Element {
     }
     setSaving(true);
     try {
-      const nomineeDetails = JSON.stringify({
-        name: form.nomineeName,
-        relation: form.nomineeRelation === 'Other' ? (form.nomineeRelationOther.trim() || 'Other') : form.nomineeRelation,
-        bankAccount: form.nomineeBankAccount,
-        percent: 100
-      });
+      const nomRelation = form.nomineeRelation === 'Other' ? (form.nomineeRelationOther.trim() || 'Other') : form.nomineeRelation;
 
       if (modalMode === 'approve') {
         await api.put(`/api/members/${form.memberId}/approve`, { membershipNumber: form.membershipNumber, employerId: form.employerId });
@@ -189,15 +178,22 @@ export default function Members(): JSX.Element {
           name: form.name, dateOfBirth: new Date(form.dateOfBirth).toISOString(),
           gender: form.gender, nationalIdRef: form.nationalIdRef,
           employerId: form.employerId, joiningDate: new Date(form.joiningDate).toISOString(),
-          nomineeDetails,
-          email: form.email
+          nomineeName: form.nomineeName,
+          nomineeRelation: nomRelation,
+          nomineeBankAccount: form.nomineeBankAccount,
+          nomineePercent: 100,
+          email: form.email,
+          phone: form.phone
         });
       } else if (modalMode === 'self-enroll') {
         await api.post('/api/members/self-enroll', {
           name: form.name, dateOfBirth: new Date(form.dateOfBirth).toISOString(),
           gender: form.gender, nationalIdRef: form.nationalIdRef,
           employerId: form.employerId, joiningDate: new Date(form.joiningDate).toISOString(),
-          nomineeDetails
+          nomineeName: form.nomineeName,
+          nomineeRelation: nomRelation,
+          nomineeBankAccount: form.nomineeBankAccount,
+          nomineePercent: 100
         });
       } else {
         const targetUserId = form.userId || generateUUID();
@@ -210,7 +206,10 @@ export default function Members(): JSX.Element {
           nationalIdRef: form.nationalIdRef,
           employerId: form.employerId,
           joiningDate: new Date(form.joiningDate).toISOString(),
-          nomineeDetails,
+          nomineeName: form.nomineeName,
+          nomineeRelation: nomRelation,
+          nomineeBankAccount: form.nomineeBankAccount,
+          nomineePercent: 100,
           email: form.email
         });
       }
@@ -244,24 +243,9 @@ export default function Members(): JSX.Element {
   const openSelfEnroll = () => { setModalMode('self-enroll'); setForm({ ...emptyForm, employerId: '' }); setModal(true); };
   const openEdit = (m: any) => {
     setModalMode('edit');
-    let nomName = '';
-    let nomRel = '';
-    let nomRelOther = '';
-    let nomBank = '';
-    try {
-      const parsed = JSON.parse(m.nomineeDetails);
-      nomName = parsed.name || '';
-      nomBank = parsed.bankAccount || '';
-      const rawRelation = parsed.relation || '';
-      if (rawRelation && !NOMINEE_RELATIONS.includes(rawRelation)) {
-        nomRel = 'Other';
-        nomRelOther = rawRelation;
-      } else {
-        nomRel = rawRelation;
-      }
-    } catch {
-      nomName = m.nomineeDetails || '';
-    }
+    const rawRelation = m.nomineeRelation || '';
+    const hasRawRelation = rawRelation !== '';
+    const isOtherRelation = hasRawRelation && !NOMINEE_RELATIONS.includes(rawRelation);
     setForm({
       memberId: m.memberId,
       membershipNumber: m.membershipNumber || '',
@@ -273,11 +257,12 @@ export default function Members(): JSX.Element {
       joiningDate: m.joiningDate?.split('T')[0] || '',
       userId: m.userId || '',
       email: m.email || '',
+      phone: m.phone || '',
       idType: 'aadhar',
-      nomineeName: nomName,
-      nomineeRelation: nomRel,
-      nomineeRelationOther: nomRelOther,
-      nomineeBankAccount: nomBank
+      nomineeName: m.nomineeName || '',
+      nomineeRelation: isOtherRelation ? 'Other' : rawRelation,
+      nomineeRelationOther: isOtherRelation ? rawRelation : '',
+      nomineeBankAccount: m.nomineeBankAccount || ''
     });
     setModal(true);
   };
@@ -294,6 +279,7 @@ export default function Members(): JSX.Element {
       joiningDate: m.joiningDate?.split('T')[0] || '',
       userId: m.userId || '',
       email: m.email || '',
+      phone: m.phone || '',
       idType: 'aadhar',
       nomineeName: '',
       nomineeRelation: '',
@@ -512,6 +498,10 @@ export default function Members(): JSX.Element {
                         </select>
                       </div>
                       <div className="form-group" style={{ marginBottom: 16 }}>
+                        <label className="form-label">Phone Number</label>
+                        <input className="form-input" type="tel" placeholder="e.g. 9876543210" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} />
+                      </div>
+                      <div className="form-group" style={{ marginBottom: 16 }}>
                         <label className="form-label">National ID</label>
                         <div style={{ display: 'flex', gap: 24, marginTop: 8, marginBottom: 10 }}>
                           <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
@@ -536,7 +526,7 @@ export default function Members(): JSX.Element {
                         <input
                           className="form-input"
                           maxLength={form.idType === 'aadhar' ? 12 : 10}
-                          placeholder={form.idType === 'aadhar' ? 'Enter 12-digit Aadhar number' : 'Enter 10-character PAN (e.g. AAAPK1234C)'}
+                          placeholder={form.idType === 'aadhar' ? 'Enter 12-digit Aadhar' : 'e.g. AAAPK1234C'}
                           value={form.nationalIdRef}
                           onChange={e => {
                             const raw = e.target.value;

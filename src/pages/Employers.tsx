@@ -134,12 +134,6 @@ export default function Employers(): JSX.Element {
       }
 
       const code = form.portalJoinCode || Math.floor(100000 + Math.random() * 900000).toString();
-      const contactDetails = JSON.stringify({
-        email: form.contactEmail,
-        phone: form.contactPhone,
-        portalJoinCode: code
-      });
-
       const backendStatus = form.status === 'Active' ? 'Active' : 'Deregistered';
       const freqString = Number(form.remittanceFrequency) === 1 ? 'Quarterly' : 'Monthly';
 
@@ -149,7 +143,9 @@ export default function Employers(): JSX.Element {
           registrationNumber: form.registrationNumber.trim(),
           industry: form.industry.trim(),
           remittanceFrequency: freqString,
-          contactDetails,
+          contactEmail: form.contactEmail.trim(),
+          contactPhone: form.contactPhone.trim(),
+          portalJoinCode: code,
           status: backendStatus
         });
       } else {
@@ -159,7 +155,9 @@ export default function Employers(): JSX.Element {
           registrationNumber: form.registrationNumber.trim(),
           industry: form.industry.trim(),
           remittanceFrequency: freqString,
-          contactDetails
+          contactEmail: form.contactEmail.trim(),
+          contactPhone: form.contactPhone.trim(),
+          portalJoinCode: code
         });
         setSuccessMsg(`Employer registered successfully with Employer ID: ${res.data.employerCode || res.data.employerId}`);
         setTimeout(() => setSuccessMsg(''), 8000);
@@ -178,19 +176,12 @@ export default function Employers(): JSX.Element {
   const openEdit = (emp: Employer) => {
     setError('');
     setEditTarget(emp);
-    let email = '';
-    let phone = '';
-    let code = '';
+    
+    let phone = emp.contactPhone || '';
     try {
-      const parsed = JSON.parse((emp as any).contactDetails);
-      email = parsed.email || '';
-      phone = parsed.phone || '';
-      code = parsed.portalJoinCode || '';
-    } catch {
-      const parts = ((emp as any).contactDetails || '').split(',').map((s: string) => s.trim());
-      email = parts[0] || '';
-      phone = parts[1] || '';
-    }
+      const onlyDigits = phone ? String(phone).replace(/\D/g, '') : '';
+      if (onlyDigits) phone = onlyDigits.length > 10 ? onlyDigits.slice(-10) : onlyDigits;
+    } catch { }
 
     const rawStatus = String((emp as any).status);
     const isDeactive = rawStatus === 'Deregistered' || rawStatus === 'Deactive' || rawStatus === '2' || rawStatus === 'Defaulter' || rawStatus === 'Disabled';
@@ -198,21 +189,15 @@ export default function Employers(): JSX.Element {
     const rawFreq = (emp as any).remittanceFrequency;
     const freqNum = typeof rawFreq === 'string' ? (rawFreq === 'Quarterly' ? 1 : 0) : Number(rawFreq ?? 0);
 
-    // sanitize phone from parsed contact details: keep only digits and last 10 if longer
-    try {
-      const onlyDigits = phone ? String(phone).replace(/\D/g, '') : '';
-      if (onlyDigits) phone = onlyDigits.length > 10 ? onlyDigits.slice(-10) : onlyDigits;
-    } catch { phone = phone; }
-
     setForm({
       employerCode: (emp as any).employerCode || '',
       companyName: emp.companyName || '',
       registrationNumber: emp.registrationNumber || '',
       industry: (emp as any).industry || '',
       remittanceFrequency: freqNum,
-      contactEmail: email,
+      contactEmail: emp.contactEmail || '',
       contactPhone: phone,
-      portalJoinCode: code,
+      portalJoinCode: emp.portalJoinCode || '',
       status: isDeactive ? 'Deactive' : 'Active'
     });
     setModal(true);
@@ -258,13 +243,7 @@ export default function Employers(): JSX.Element {
   };
 
   const getPortalCode = (emp: any) => {
-    if (!emp.contactDetails) return getFallbackCode(emp.employerId);
-    try {
-      const obj = JSON.parse(emp.contactDetails);
-      return obj.portalJoinCode || getFallbackCode(emp.employerId);
-    } catch {
-      return getFallbackCode(emp.employerId);
-    }
+    return emp.portalJoinCode || getFallbackCode(emp.employerId);
   };
 
   return (
@@ -354,19 +333,10 @@ export default function Employers(): JSX.Element {
                       <td className="mono">{emp.registrationNumber}</td>
                       <td>{emp.industry || '—'}</td>
                       <td>
-                        {(() => {
-                          try {
-                            const obj = JSON.parse(emp.contactDetails || '{}');
-                            return (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                                {obj.email && <div>{obj.email}</div>}
-                                {obj.phone && <div>{obj.phone}</div>}
-                              </div>
-                            );
-                          } catch {
-                            return emp.contactDetails || '—';
-                          }
-                        })()}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          {emp.contactEmail && <div>{emp.contactEmail}</div>}
+                          {emp.contactPhone && <div>{emp.contactPhone}</div>}
+                        </div>
                       </td>
                       <td>{getFreqName(emp.remittanceFrequency)}</td>
                       <td>{emp.enrolledMemberCount ?? '—'}</td>

@@ -21,7 +21,7 @@ interface ProfileForm {
 }
 
 export default function Profile(): JSX.Element {
-  const { user } = useAuth();
+  const { user, login } = useAuth();
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
@@ -60,44 +60,21 @@ export default function Profile(): JSX.Element {
         const me = await api.get('/api/members/me');
         setProfile(me.data);
         
-        let nomName = '';
-        let nomRel = '';
-        let nomBank = '';
-        try {
-          const parsed = JSON.parse(me.data.nomineeDetails);
-          nomName = parsed.name || '';
-          nomRel = parsed.relation || '';
-          nomBank = parsed.bankAccount || '';
-        } catch {
-          nomName = me.data.nomineeDetails || '';
-        }
-
         setForm(f => ({
           ...f,
           name: me.data.name || user?.name || '',
           gender: me.data.gender || 'Male',
           nationalIdRef: me.data.nationalIdRef || '',
           dateOfBirth: me.data.dateOfBirth ? new Date(me.data.dateOfBirth).toISOString().split('T')[0] : '',
-          nomineeDetails: me.data.nomineeDetails || '',
-          nomineeName: nomName,
-          nomineeRelation: nomRel,
-          nomineeBankAccount: nomBank,
+          nomineeName: me.data.nomineeName || '',
+          nomineeRelation: me.data.nomineeRelation || '',
+          nomineeBankAccount: me.data.nomineeBankAccount || '',
           dateOfRetirement: me.data.dateOfRetirement ? new Date(me.data.dateOfRetirement).toISOString().split('T')[0] : ''
         }));
       } else if (user?.role === 'Employer') {
         const emp = await api.get('/api/employers/me');
         setProfile(emp.data);
         
-        let contactEmail = emp.data.contactDetails || '';
-        let contactPhone = '';
-        try {
-          const parsed = JSON.parse(emp.data.contactDetails);
-          contactEmail = parsed.email || parsed.contactEmail || '';
-          contactPhone = parsed.phone || '';
-        } catch {
-          // Legacy plain-string contact details — treat the whole value as the email
-        }
-
         setForm(f => ({
           ...f,
           name: user?.name || '',
@@ -105,8 +82,8 @@ export default function Profile(): JSX.Element {
           registrationNumber: emp.data.registrationNumber || '',
           industry: emp.data.industry || '',
           remittanceFrequency: emp.data.remittanceFrequency ?? 0,
-          contactDetails: contactEmail,
-          contactPhone
+          contactDetails: emp.data.contactEmail || '',
+          contactPhone: emp.data.contactPhone || ''
         }));
       } else {
         // Staff roles (Admin, FundAdmin, Compliance, InvestmentOfficer/IO) have no extended
@@ -141,19 +118,15 @@ export default function Profile(): JSX.Element {
       if (user?.role === 'Member') {
         if (!profile) return;
         
-        const nomineeDetailsStr = JSON.stringify({
-          name: form.nomineeName,
-          relation: form.nomineeRelation,
-          bankAccount: form.nomineeBankAccount,
-          percent: 100
-        });
-
         const updateData = {
           name: form.name,
           gender: form.gender,
           nationalIdRef: form.nationalIdRef,
           dateOfBirth: form.dateOfBirth ? new Date(form.dateOfBirth).toISOString() : null,
-          nomineeDetails: nomineeDetailsStr,
+          nomineeName: form.nomineeName,
+          nomineeRelation: form.nomineeRelation,
+          nomineeBankAccount: form.nomineeBankAccount,
+          nomineePercent: 100,
           dateOfRetirement: form.dateOfRetirement ? new Date(form.dateOfRetirement).toISOString() : null,
           status: profile.status,
           employerId: profile.employerId,
@@ -163,35 +136,40 @@ export default function Profile(): JSX.Element {
         await api.put(`/api/members/${profile.memberId}`, updateData);
         setSuccess('Profile updated successfully!');
         setTimeout(() => setSuccess(''), 3000);
+        if (user) {
+          login({ ...user, name: form.name });
+        }
         await loadProfile();
       } else if (user?.role === 'Employer') {
         const userUpdateData = { name: form.name };
         const response = await api.put('/api/users/me', userUpdateData);
         if (profile) {
-          const contactDetailsJson = JSON.stringify({
-            email: form.contactDetails.trim(),
-            phone: form.contactPhone.trim()
-          });
           const empUpdateData = {
             companyName: form.companyName,
             industry: form.industry,
             remittanceFrequency: form.remittanceFrequency,
-            contactDetails: contactDetailsJson,
+            contactEmail: form.contactDetails.trim(),
+            contactPhone: form.contactPhone.trim(),
+            portalJoinCode: profile.portalJoinCode,
             status: profile.status
           };
           await api.put(`/api/employers/${profile.employerId}`, empUpdateData);
         }
         setSuccess('Profile updated successfully!');
-        const updatedUser = { ...user, name: response.data.name };
-        localStorage.setItem('pv_user', JSON.stringify(updatedUser));
-        setTimeout(() => window.location.reload(), 1000);
+        setTimeout(() => setSuccess(''), 3000);
+        if (user) {
+          login({ ...user, name: response.data.name });
+        }
+        await loadProfile();
       } else {
         const updateData = { name: form.name };
         const response = await api.put('/api/users/me', updateData);
         setSuccess('Profile updated successfully!');
-        const updatedUser = { ...user, name: response.data.name };
-        localStorage.setItem('pv_user', JSON.stringify(updatedUser));
-        setTimeout(() => window.location.reload(), 1000);
+        setTimeout(() => setSuccess(''), 3000);
+        if (user) {
+          login({ ...user, name: response.data.name });
+        }
+        await loadProfile();
       }
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to update profile.');
@@ -244,14 +222,10 @@ export default function Profile(): JSX.Element {
       
       if (user) {
         const updatedUser = { ...user, profileImageUrl: cacheBustedUrl };
-        localStorage.setItem('pv_user', JSON.stringify(updatedUser));
+        login(updatedUser);
       }
 
       await loadProfile();
-      
-      setTimeout(() => {
-        window.location.reload(); 
-      }, 500);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to upload image.');
     } finally {
