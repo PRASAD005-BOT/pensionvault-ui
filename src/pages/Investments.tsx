@@ -88,6 +88,7 @@ export default function Investments(): JSX.Element {
   const [schemes, setSchemes] = useState<FundScheme[]>([]);
   const [saving, setSaving] = useState<boolean>(false);
   const [err, setErr] = useState<string>('');
+  const [allocFieldErr, setAllocFieldErr] = useState<string>('');
   const [pageErr, setPageErr] = useState<string>('');
   const [allocEditMode, setAllocEditMode] = useState<boolean>(false);
   const [allocDraft, setAllocDraft] = useState<Record<string, string>>({});
@@ -116,7 +117,18 @@ export default function Investments(): JSX.Element {
   useEffect(() => { load(); }, []);
 
   const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault(); setErr('');
+    e.preventDefault(); setErr(''); setAllocFieldErr('');
+
+    // Allocation % is mandatory on the Add Investment form.
+    if (String(form.allocationPercent).trim() === '') {
+      setAllocFieldErr('Allocation percentage is required.');
+      return;
+    }
+    // Allocation % must be a positive value — block zero and negatives.
+    if ((parseFloat(String(form.allocationPercent)) || 0) <= 0) {
+      setAllocFieldErr('Allocation percentage must be greater than 0.');
+      return;
+    }
 
     const invested = parseFloat(String(form.investmentAmount)) || 0;
     const current = parseFloat(String(form.currentValue)) || invested;
@@ -162,6 +174,7 @@ export default function Investments(): JSX.Element {
     setEditPortfolio(null);
     setForm(EMPTY_FORM);
     setErr('');
+    setAllocFieldErr('');
     setModal(true);
   };
 
@@ -176,10 +189,14 @@ export default function Investments(): JSX.Element {
   const cancelAllocEdit = () => { setAllocEditMode(false); setAllocDraft({}); };
 
   const allocDraftTotal = Object.values(allocDraft).reduce((s, v) => s + (parseFloat(v) || 0), 0);
+  // Every edited allocation must be greater than 0 (no empty, zero or negative values allowed).
+  const allocAllPositive = Object.keys(allocDraft).length > 0 &&
+    Object.values(allocDraft).every(v => (parseFloat(v) || 0) > 0);
   // Bulk allocation may total anything up to 100% — it does NOT have to equal 100% exactly.
-  const allocValid = allocDraftTotal <= 100.005;
+  const allocValid = allocDraftTotal <= 100.005 && allocAllPositive;
 
   const saveAllocations = async () => {
+    if (!allocAllPositive) { setPageErr('Allocation percentage must be greater than 0.'); return; }
     if (!allocValid) return;
     setSaving(true); setPageErr('');
     try {
@@ -410,13 +427,16 @@ export default function Investments(): JSX.Element {
                   className="btn btn-sm btn-primary"
                   onClick={saveAllocations}
                   disabled={!allocValid || saving}
-                  title={allocValid ? 'Save allocation changes' : 'Total allocation cannot exceed 100%'}
+                  title={allocValid ? 'Save allocation changes' : (!allocAllPositive ? 'Allocation percentage must be greater than 0' : 'Total allocation cannot exceed 100%')}
                 >
                   {saving ? <span className="spinner" style={{ width: 14, height: 14, margin: 0 }} /> : 'Save Changes'}
                 </button>
               </div>
             ) : (
-              <button className="btn btn-sm btn-outline" onClick={enterAllocEdit}>Edit Allocation</button>
+              <button className="btn btn-sm btn-outline" onClick={enterAllocEdit}>
+                Edit
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft: 6 }}><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+              </button>
             )
           )}
         </div>
@@ -445,9 +465,9 @@ export default function Investments(): JSX.Element {
                     <td style={{ textAlign: 'right' }}>
                       {allocEditMode ? (
                         <input
-                          className="form-input"
+                          className="form-input no-spinner"
                           type="number"
-                          min="0"
+                          min="0.01"
                           max="100"
                           step="0.01"
                           value={allocDraft[p.portfolioId] ?? ''}
@@ -654,8 +674,18 @@ export default function Investments(): JSX.Element {
             </div>
 
             <div className="form-group" style={{ marginBottom: 16 }}>
-              <label className="form-label">Allocation % </label>
-              <input className="form-input" type="number" min="0" max="100" step="0.01" value={String(form.allocationPercent)} onChange={e => setForm({ ...form, allocationPercent: e.target.value })} />
+              <label className="form-label">Allocation % *</label>
+              <input
+                className="form-input no-spinner"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                value={String(form.allocationPercent)}
+                onChange={e => { setForm({ ...form, allocationPercent: e.target.value }); if (allocFieldErr) setAllocFieldErr(''); }}
+                required
+              />
+              {allocFieldErr && <div style={{ color: 'var(--danger)', fontSize: 12, marginTop: 4 }}>{allocFieldErr}</div>}
             </div>
           </div>
         </div>

@@ -636,6 +636,17 @@ tbody td.mono { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 11px;
 .form-input::placeholder { color: var(--text-muted); }
 select.form-input { cursor: pointer; }
 
+/* Hide native number-input spinners/steppers (up/down arrows) */
+.no-spinner {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.no-spinner::-webkit-outer-spin-button,
+.no-spinner::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* Calendar picker icon — keep visible (white) in dark mode */
 input[type="month"]::-webkit-calendar-picker-indicator,
 input[type="date"]::-webkit-calendar-picker-indicator {
