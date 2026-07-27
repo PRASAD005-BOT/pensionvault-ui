@@ -64,9 +64,18 @@ export interface Claim {
   memberName: string;
   claimType: string;
   eligibleAmount: number;
+  vestedAmount?: number;
+  taxDeductible?: number;
   claimDate: string;
   status: string;
   remarks?: string;
+  reason?: string;
+  description?: string;
+  processedByName?: string;
+  processedDate?: string;
+  rejectionReason?: string;
+  disbursedDate?: string;
+  transactionReference?: string;
 }
 
 export interface ContributionRemittance {

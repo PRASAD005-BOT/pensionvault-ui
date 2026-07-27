@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import api, { formatINR, formatDate } from '../api';
+import api, { formatINR, formatDate, formatDateTime } from '../api';
 import { useAuth } from '../context';
 import { Claim, Member } from '../types';
 
@@ -9,6 +9,41 @@ const CloseIcon = (): JSX.Element => (
     <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
   </svg>
 );
+
+/** Inline copy-to-clipboard icon button. Shows a green check + "Copied!" tooltip for 2s. */
+const CopyButton = ({ value, color = 'var(--accent)' }: { value: string; color?: string }): JSX.Element => {
+  const [copied, setCopied] = React.useState(false);
+  const handleCopy = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    navigator.clipboard.writeText(value);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      title={copied ? 'Copied!' : 'Copy Claim ID'}
+      aria-label={copied ? 'Copied' : 'Copy Claim ID'}
+      style={{
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        background: 'transparent', border: 'none', padding: 0, cursor: 'pointer',
+        color: copied ? 'var(--success)' : color, flexShrink: 0, lineHeight: 0,
+      }}
+    >
+      {copied ? (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+      ) : (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </svg>
+      )}
+    </button>
+  );
+};
 
 interface StatusBadgeProps { s: string; }
 function StatusBadge({ s }: StatusBadgeProps): JSX.Element {
@@ -19,12 +54,26 @@ function StatusBadge({ s }: StatusBadgeProps): JSX.Element {
   return <span className={`badge ${map[s] || 'badge-gray'}`}>{s}</span>;
 }
 
+/** One label/value line inside the manage modal. */
+const DetailRow = ({ label, children }: { label: string; children: React.ReactNode }): JSX.Element => (
+  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '9px 0', borderBottom: '1px solid var(--card-border)' }}>
+    <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>{label}</span>
+    <span style={{ color: 'var(--text-primary)', fontSize: 13, fontWeight: 600, textAlign: 'right', wordBreak: 'break-word', maxWidth: '62%' }}>{children}</span>
+  </div>
+);
+
 interface ClaimForm {
   memberId: string;
   claimType: string;
   remarks: string;
   eligibleAmount: string;
+  description: string;
 }
+
+type ManageMode = 'review' | 'disburse' | 'report';
+
+const errMsg = (err: any): string =>
+  err?.response?.data?.error || err?.response?.data?.message || 'Something went wrong. Please try again.';
 
 export default function Claims(): JSX.Element {
   const { user }             = useAuth();
@@ -33,11 +82,20 @@ export default function Claims(): JSX.Element {
   const [loading, setLoading] = useState(true);
   const [search, setSearch]  = useState('');
   const [filter, setFilter]  = useState('All');
-  const [saving, setSaving]  = useState<Record<string, boolean>>({});
-  const [showModal, setModal] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
-  const [form, setForm]       = useState<ClaimForm>({ memberId: '', claimType: 'PartialWithdrawal', remarks: '', eligibleAmount: '' });
+
+  // Submit-new-claim modal
+  const [showModal, setModal] = useState(false);
+  const [form, setForm]       = useState<ClaimForm>({ memberId: '', claimType: 'PartialWithdrawal', remarks: '', eligibleAmount: '', description: '' });
   const [formErr, setFormErr] = useState('');
+
+  // Manage (review / disburse / report) modal
+  const [manageClaim, setManageClaim] = useState<Claim | null>(null);
+  const [manageMode, setManageMode]   = useState<ManageMode>('review');
+  const [rejecting, setRejecting]     = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+  const [actionSaving, setActionSaving] = useState(false);
+  const [actionErr, setActionErr]     = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -60,29 +118,13 @@ export default function Claims(): JSX.Element {
      c.claimType?.toLowerCase().includes(search.toLowerCase()))
   );
 
-  const action = async (claimId: string, endpoint: string) => {
-    setSaving(s => ({ ...s, [claimId]: true }));
-    try { await api.put(endpoint); await load(); } finally { setSaving(s => ({ ...s, [claimId]: false })); }
-  };
-
-  const handleDisburse = async (c: Claim) => {
-    setSaving(s => ({ ...s, [c.claimId]: true }));
-    try {
-      const tax = c.eligibleAmount * 0.1;
-      if (c.claimType === 'PartialWithdrawal') {
-        await api.post(`/api/claims/${c.claimId}/disburse-partial-withdrawal`, {
-          disbursedAmount: c.eligibleAmount,
-          bankAccountRef: 'Auto-Disbursed via UI',
-        });
-      } else {
-        await api.post(`/api/claims/${c.claimId}/disburse`, {
-          disbursedAmount: c.eligibleAmount,
-          taxDeducted: tax,
-          bankAccountRef: 'Auto-Disbursed via UI',
-        });
-      }
-      await load();
-    } finally { setSaving(s => ({ ...s, [c.claimId]: false })); }
+  const openSubmit = () => {
+    setForm(prev => ({
+      memberId: (members.length === 1 && !isAdminOrFundAdmin) ? members[0].memberId : prev.memberId,
+      claimType: 'PartialWithdrawal', remarks: '', eligibleAmount: '', description: '',
+    }));
+    setFormErr('');
+    setModal(true);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -93,9 +135,17 @@ export default function Claims(): JSX.Element {
       setFormErr('The requested withdrawal amount must be strictly greater than zero.');
       return;
     }
-
     if (!form.remarks) {
       setFormErr('Please select a reason for withdrawal.');
+      return;
+    }
+    const description = form.description.trim();
+    if (!description) {
+      setFormErr('Description is required.');
+      return;
+    }
+    if (description.length < 15) {
+      setFormErr('Description must be at least 15 characters long.');
       return;
     }
 
@@ -104,14 +154,98 @@ export default function Claims(): JSX.Element {
         await api.post('/api/claims/partial-withdrawal', {
           memberId: form.memberId,
           requestedAmount: amount,
-          reason: form.remarks || 'Standard partial withdrawal',
+          reason: form.remarks,
+          description,
         });
       } else {
-        await api.post('/api/claims', { ...form, eligibleAmount: amount, claimDate: new Date().toISOString() });
+        await api.post('/api/claims', {
+          memberId: form.memberId,
+          claimType: form.claimType,
+          eligibleAmount: amount,
+          reason: form.remarks,
+          description,
+        });
       }
       setModal(false); load();
-    } catch (err: any) { setFormErr(err.response?.data?.message || 'Failed to submit claim.'); }
+    } catch (err: any) { setFormErr(errMsg(err)); }
   };
+
+  // ---- Manage modal lifecycle ----
+  const closeManage = () => {
+    setManageClaim(null);
+    setRejecting(false);
+    setRejectReason('');
+    setActionErr('');
+    setActionSaving(false);
+  };
+
+  const openManage = async (c: Claim) => {
+    setRejecting(false); setRejectReason(''); setActionErr('');
+    if (c.status === 'Approved') {
+      setManageMode('disburse'); setManageClaim(c); return;
+    }
+    if (c.status === 'Disbursed' || c.status === 'Rejected') {
+      setManageMode('report'); setManageClaim(c); return;
+    }
+    // Submitted or UnderReview -> review step
+    setManageMode('review'); setManageClaim(c);
+    // Review-then-approve: mark a freshly submitted claim as UnderReview on open.
+    if (c.status === 'Submitted') {
+      setActionSaving(true);
+      try {
+        await api.put(`/api/claims/${c.claimId}/review`);
+        setManageClaim({ ...c, status: 'UnderReview' });
+        await load();
+      } catch (err: any) {
+        setActionErr(errMsg(err));
+      } finally { setActionSaving(false); }
+    }
+  };
+
+  const doApprove = async () => {
+    if (!manageClaim) return;
+    setActionSaving(true); setActionErr('');
+    try {
+      await api.put(`/api/claims/${manageClaim.claimId}/approve`);
+      setManageClaim({ ...manageClaim, status: 'Approved' });
+      setManageMode('disburse');   // transform in place, keep modal open
+      await load();
+    } catch (err: any) { setActionErr(errMsg(err)); } finally { setActionSaving(false); }
+  };
+
+  const doReject = async () => {
+    if (!manageClaim) return;
+    setActionSaving(true); setActionErr('');
+    try {
+      await api.put(`/api/claims/${manageClaim.claimId}/reject`, { remarks: rejectReason.trim() || null });
+      await load();
+      closeManage();
+    } catch (err: any) { setActionErr(errMsg(err)); setActionSaving(false); }
+  };
+
+  const doDisburse = async () => {
+    if (!manageClaim) return;
+    setActionSaving(true); setActionErr('');
+    try {
+      const c = manageClaim;
+      if (c.claimType === 'PartialWithdrawal') {
+        await api.post(`/api/claims/${c.claimId}/disburse-partial-withdrawal`, {
+          disbursedAmount: c.eligibleAmount,
+          bankAccountRef: 'Auto-Disbursed via UI',
+        });
+      } else {
+        await api.post(`/api/claims/${c.claimId}/disburse`, {
+          disbursedAmount: c.eligibleAmount,
+          taxDeducted: c.eligibleAmount * 0.1,
+          bankAccountRef: 'Auto-Disbursed via UI',
+        });
+      }
+      await load();
+      closeManage();
+    } catch (err: any) { setActionErr(errMsg(err)); setActionSaving(false); }
+  };
+
+  const actionColSpan = isAdminOrFundAdmin ? 7 : 6;
 
   return (
     <div className="page-body">
@@ -121,7 +255,7 @@ export default function Claims(): JSX.Element {
           <div className="page-desc">Manage benefit claims and disbursements</div>
         </div>
         {!isAdminOrFundAdmin && (
-          <button className="btn btn-primary" onClick={() => setModal(true)}>
+          <button className="btn btn-primary" onClick={openSubmit}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             New Claim
           </button>
@@ -152,10 +286,15 @@ export default function Claims(): JSX.Element {
               <thead><tr><th>Claim ID</th><th>Member</th><th>Type</th><th>Eligible Amount</th><th>Claim Date</th><th>Status</th>{isAdminOrFundAdmin && <th>Actions</th>}</tr></thead>
               <tbody>
                 {filtered.length === 0 ? (
-                  <tr><td colSpan={isAdminOrFundAdmin ? 7 : 6} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No claims found</td></tr>
+                  <tr><td colSpan={actionColSpan} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No claims found</td></tr>
                 ) : filtered.map(c => (
                   <tr key={c.claimId}>
-                    <td className="mono">{c.claimId?.slice(0, 8)}…</td>
+                    <td className="mono">
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        {c.claimId?.slice(0, 8)}…
+                        <CopyButton value={c.claimId} />
+                      </span>
+                    </td>
                     <td className="bold">{c.memberName}</td>
                     <td>{c.claimType}</td>
                     <td className="amount">{formatINR(c.eligibleAmount)}</td>
@@ -163,16 +302,12 @@ export default function Claims(): JSX.Element {
                     <td><StatusBadge s={c.status} /></td>
                     {isAdminOrFundAdmin && (
                       <td>
-                        <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                          {c.status === 'Submitted' && <button className="btn btn-sm btn-outline" disabled={saving[c.claimId]} onClick={() => action(c.claimId, `/api/claims/${c.claimId}/review`)}>Review</button>}
-                          {c.status === 'UnderReview' && <>
-                            <button className="btn btn-sm btn-success" disabled={saving[c.claimId]} onClick={() => action(c.claimId, `/api/claims/${c.claimId}/approve`)}>Approve</button>
-                            <button className="btn btn-sm btn-danger"  disabled={saving[c.claimId]} onClick={() => action(c.claimId, `/api/claims/${c.claimId}/reject`)}>Reject</button>
-                          </>}
-                          {c.status === 'Approved' && <button className="btn btn-sm btn-primary" disabled={saving[c.claimId]} onClick={() => handleDisburse(c)}>Disburse</button>}
-                          {c.status === 'Disbursed' && <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Completed</span>}
-                          {c.status === 'Rejected' && <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Rejected</span>}
-                        </div>
+                        {(c.status === 'Submitted' || c.status === 'UnderReview') &&
+                          <button className="btn btn-sm btn-outline" onClick={() => openManage(c)}>Review</button>}
+                        {c.status === 'Approved' &&
+                          <button className="btn btn-sm btn-primary" onClick={() => openManage(c)}>Disburse</button>}
+                        {(c.status === 'Disbursed' || c.status === 'Rejected') &&
+                          <button className="btn btn-sm btn-outline" onClick={() => openManage(c)}>Report</button>}
                       </td>
                     )}
                   </tr>
@@ -185,81 +320,22 @@ export default function Claims(): JSX.Element {
 
       {/* New Claim Modal */}
       {showModal && createPortal(
-        <div 
-          className="modal-overlay" 
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            width: '100vw',
-            height: '100vh',
-            backgroundColor: 'rgba(0, 0, 0, 0.5)',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            zIndex: 999999,
-            padding: '20px',
-            boxSizing: 'border-box'
-          }}
+        <div
+          className="modal-overlay"
+          style={{ position: 'fixed', inset: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0, 0, 0, 0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 999999, padding: '20px', boxSizing: 'border-box' }}
           onClick={e => e.target === e.currentTarget && setModal(false)}
         >
-          <div 
-            className="modal" 
-            style={{ 
-              width: '100%',
-              maxWidth: '560px', 
-              maxHeight: '90vh',
-              display: 'flex', 
-              flexDirection: 'column',
-              backgroundColor: 'var(--card-bg)',
-              border: '1px solid var(--card-border)',
-              borderRadius: '16px',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
-              overflow: 'hidden',
-              position: 'relative'
-            }}
-          >
-            <div 
-              className="modal-head"
-              style={{
-                padding: '24px 28px 16px 28px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center'
-              }}
-            >
+          <div className="modal" style={{ width: '100%', maxWidth: '560px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '16px', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)', overflow: 'hidden', position: 'relative' }}>
+            <div className="modal-head" style={{ padding: '24px 28px 16px 28px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>Submit New Claim</span>
-              <button 
-                className="icon-btn" 
-                onClick={() => setModal(false)}
-                style={{
-                  border: '1px solid var(--card-border)',
-                  background: 'var(--card-bg)',
-                  borderRadius: '8px',
-                  padding: '6px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: 'var(--text-muted)'
-                }}
-              >
+              <button className="icon-btn" onClick={() => setModal(false)} style={{ border: '1px solid var(--card-border)', background: 'var(--card-bg)', borderRadius: '8px', padding: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
                 <CloseIcon />
               </button>
             </div>
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-              <div 
-                className="modal-body"
-                style={{
-                  padding: '0 28px 20px 28px',
-                  overflowY: 'auto',
-                  flex: 1
-                }}
-              >
+              <div className="modal-body" style={{ padding: '0 28px 20px 28px', overflowY: 'auto', flex: 1 }}>
                 {formErr && <div className="login-error" style={{ marginBottom: 16 }}>{formErr}</div>}
-                
+
                 <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Member *</label>
                   <select className="form-input" value={form.memberId} onChange={e => setForm({ ...form, memberId: e.target.value })} required>
@@ -293,21 +369,131 @@ export default function Claims(): JSX.Element {
                     <option value="Others">Others</option>
                   </select>
                 </div>
+
+                <div className="form-group" style={{ marginBottom: 4 }}>
+                  <label className="form-label">Description *</label>
+                  <textarea
+                    className="form-input"
+                    required
+                    rows={4}
+                    placeholder="Provide a detailed explanation for your claim request..."
+                    value={form.description}
+                    onChange={e => setForm({ ...form, description: e.target.value })}
+                    style={{ resize: 'vertical', minHeight: 90, fontFamily: 'inherit' }}
+                  />
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
+                    Minimum 15 characters. Required for all claim reasons.
+                  </div>
+                </div>
               </div>
 
-              <div 
-                className="modal-foot"
-                style={{
-                  padding: '16px 28px 24px 28px',
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  gap: '12px'
-                }}
-              >
+              <div className="modal-foot" style={{ padding: '16px 28px 24px 28px', display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
                 <button type="button" className="btn btn-outline" onClick={() => setModal(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary">Submit Claim</button>
               </div>
             </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Manage Modal — review / disburse / report */}
+      {manageClaim && createPortal(
+        <div
+          className="modal-overlay"
+          style={{ position: 'fixed', inset: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0, 0, 0, 0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 999999, padding: '20px', boxSizing: 'border-box' }}
+          onClick={e => e.target === e.currentTarget && closeManage()}
+        >
+          <div className="modal" style={{ width: '100%', maxWidth: '560px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '16px', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)', overflow: 'hidden', position: 'relative' }}>
+            <div className="modal-head" style={{ padding: '24px 28px 16px 28px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span className="modal-title" style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {manageMode === 'review' ? 'Review Claim' : manageMode === 'disburse' ? 'Disburse Claim' : 'Claim Report'}
+                </span>
+                <span className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-muted)' }}>
+                  {manageClaim.claimId}
+                  <CopyButton value={manageClaim.claimId} />
+                </span>
+              </div>
+              <button className="icon-btn" onClick={closeManage} style={{ border: '1px solid var(--card-border)', background: 'var(--card-bg)', borderRadius: '8px', padding: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
+                <CloseIcon />
+              </button>
+            </div>
+
+            <div className="modal-body" style={{ padding: '0 28px 20px 28px', overflowY: 'auto', flex: 1 }}>
+              {actionErr && <div className="login-error" style={{ marginBottom: 16 }}>{actionErr}</div>}
+
+              <DetailRow label="Member">{manageClaim.memberName}</DetailRow>
+              <DetailRow label="Claim Type">{manageClaim.claimType}</DetailRow>
+              <DetailRow label="Eligible Amount">{formatINR(manageClaim.eligibleAmount)}</DetailRow>
+              <DetailRow label="Claim Date">{formatDate(manageClaim.claimDate)}</DetailRow>
+              <DetailRow label="Status"><StatusBadge s={manageClaim.status} /></DetailRow>
+              <DetailRow label="Reason for Withdrawal">{manageClaim.reason || '—'}</DetailRow>
+              <DetailRow label="Description">{manageClaim.description || '—'}</DetailRow>
+
+              {manageMode === 'report' && manageClaim.status === 'Disbursed' && (
+                <>
+                  <DetailRow label="Disbursement Date">{manageClaim.disbursedDate ? formatDateTime(manageClaim.disbursedDate) : '—'}</DetailRow>
+                  <DetailRow label="Transaction Reference ID">
+                    <span className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      {manageClaim.transactionReference || '—'}
+                      {manageClaim.transactionReference && <CopyButton value={manageClaim.transactionReference} />}
+                    </span>
+                  </DetailRow>
+                </>
+              )}
+
+              {manageMode === 'report' && manageClaim.status === 'Rejected' && (
+                <>
+                  <DetailRow label="Rejection Timestamp">{manageClaim.processedDate ? formatDateTime(manageClaim.processedDate) : '—'}</DetailRow>
+                  <DetailRow label="Reason for Rejection">{manageClaim.rejectionReason || '—'}</DetailRow>
+                </>
+              )}
+
+              {manageMode === 'disburse' && (
+                <div style={{ marginTop: 16, padding: '12px 14px', borderRadius: 10, background: 'var(--success-subtle, rgba(34,197,94,0.12))', color: 'var(--success)', fontSize: 13, fontWeight: 600 }}>
+                  This claim has been approved and is ready for disbursement.
+                </div>
+              )}
+
+              {manageMode === 'review' && rejecting && (
+                <div className="form-group" style={{ marginTop: 16 }}>
+                  <label className="form-label">Reason for Rejection (optional)</label>
+                  <textarea
+                    className="form-input"
+                    rows={3}
+                    placeholder="Add an optional note explaining why this claim is being rejected..."
+                    value={rejectReason}
+                    onChange={e => setRejectReason(e.target.value)}
+                    style={{ resize: 'vertical', minHeight: 70, fontFamily: 'inherit' }}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="modal-foot" style={{ padding: '16px 28px 24px 28px', display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
+              {manageMode === 'review' && !rejecting && (
+                <>
+                  <button type="button" className="btn btn-danger" disabled={actionSaving} onClick={() => setRejecting(true)}>Reject</button>
+                  <button type="button" className="btn btn-success" disabled={actionSaving} onClick={doApprove}>{actionSaving ? 'Working…' : 'Approve'}</button>
+                </>
+              )}
+              {manageMode === 'review' && rejecting && (
+                <>
+                  <button type="button" className="btn btn-outline" disabled={actionSaving} onClick={() => setRejecting(false)}>Back</button>
+                  <button type="button" className="btn btn-danger" disabled={actionSaving} onClick={doReject}>{actionSaving ? 'Rejecting…' : 'Confirm Rejection'}</button>
+                </>
+              )}
+              {manageMode === 'disburse' && (
+                <>
+                  <button type="button" className="btn btn-outline" disabled={actionSaving} onClick={closeManage}>Cancel</button>
+                  <button type="button" className="btn btn-primary" disabled={actionSaving} onClick={doDisburse}>{actionSaving ? 'Disbursing…' : 'Disburse Payment'}</button>
+                </>
+              )}
+              {manageMode === 'report' && (
+                <button type="button" className="btn btn-outline" onClick={closeManage}>Close</button>
+              )}
+            </div>
           </div>
         </div>,
         document.body
