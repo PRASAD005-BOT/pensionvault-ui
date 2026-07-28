@@ -16,14 +16,15 @@ interface SchemeForm {
   employeeContributionRate: string | number;
   employerContributionRate: string | number;
   interestRatePA: string | number;
-  vestingSchedule: string;
+  vestingYears: string | number;
+  vestingPercent: string | number;
   schemeType: number | string;
   description: string;
 }
 
 const emptyForm: SchemeForm = {
   schemeName: '', schemeCode: '', employeeContributionRate: '',
-  employerContributionRate: '', interestRatePA: '', vestingSchedule: '',
+  employerContributionRate: '', interestRatePA: '', vestingYears: 5, vestingPercent: 100,
   schemeType: 0, description: '',
 };
 
@@ -54,7 +55,8 @@ export default function Schemes(): JSX.Element {
         employeeContributionRate: parseFloat(String(form.employeeContributionRate)) || 0,
         employerContributionRate: parseFloat(String(form.employerContributionRate)) || 0,
         interestRatePA: parseFloat(String(form.interestRatePA)) || 0,
-        vestingSchedule: form.vestingSchedule,
+        vestingYears: parseInt(String(form.vestingYears)) || 0,
+        vestingPercent: parseInt(String(form.vestingPercent)) || 0,
         description: form.description,
       };
       if (editTarget) {
@@ -75,7 +77,8 @@ export default function Schemes(): JSX.Element {
       employeeContributionRate: s.employeeContributionRate ?? '',
       employerContributionRate: s.employerContributionRate ?? '',
       interestRatePA: s.interestRatePA ?? '',
-      vestingSchedule: formatVestingSchedule(s.vestingSchedule, false) || '',
+      vestingYears: s.vestingYears ?? 5,
+      vestingPercent: s.vestingPercent ?? 100,
       schemeType: s.schemeType ?? 0,
       description: s.description || '',
     });
@@ -84,19 +87,6 @@ export default function Schemes(): JSX.Element {
 
   const schemeTypeNames: Record<number | string, string> = { 0: 'EPF', 1: 'Gratuity', 2: 'NPS', 3: 'Pension' };
   const typeColors: Record<string, string>               = { EPF: 'blue', Gratuity: 'green', NPS: 'purple', Pension: 'amber', 0: 'blue', 1: 'green', 2: 'purple', 3: 'amber' };
-
-  const formatVestingSchedule = (schedule: string | null | undefined, fallbackToImmediate = true): string => {
-    if (!schedule) return fallbackToImmediate ? 'Immediate' : '';
-    try {
-      const parsed = JSON.parse(schedule);
-      if (parsed && typeof parsed === 'object') {
-        const years = parsed.years ?? parsed.Years ?? 0;
-        const percent = parsed.percent ?? parsed.Percent ?? 100;
-        return `${percent}% after ${years} year${years !== 1 ? 's' : ''}`;
-      }
-    } catch {}
-    return schedule;
-  };
 
   return (
     <div className="page-body">
@@ -137,7 +127,7 @@ export default function Schemes(): JSX.Element {
                   <div><span style={{ color: 'var(--text-muted)' }}>Employee Rate:</span> <strong>{s.employeeContributionRate ?? 0}%</strong></div>
                   <div><span style={{ color: 'var(--text-muted)' }}>Employer Rate:</span> <strong>{s.employerContributionRate ?? 0}%</strong></div>
                   <div><span style={{ color: 'var(--text-muted)' }}>Interest PA:</span>    <strong>{s.interestRatePA ?? 0}%</strong></div>
-                  <div><span style={{ color: 'var(--text-muted)' }}>Vesting:</span>         <strong>{formatVestingSchedule(s.vestingSchedule)}</strong></div>
+                  <div><span style={{ color: 'var(--text-muted)' }}>Vesting:</span>         <strong>{s.vestingPercent}% after {s.vestingYears} year{s.vestingYears !== 1 ? 's' : ''}</strong></div>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span className={`badge ${s.status === 'Active' || s.status === 0 ? 'badge-green' : 'badge-gray'}`}>
@@ -264,14 +254,20 @@ export default function Schemes(): JSX.Element {
                     <input className="form-input" type="number" min="0" step="0.01" value={String(form.interestRatePA)} onChange={e => setForm({ ...form, interestRatePA: e.target.value })} />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Vesting Schedule</label>
-                    <input className="form-input" placeholder="e.g. 5 Years" value={form.vestingSchedule} onChange={e => setForm({ ...form, vestingSchedule: e.target.value })} />
+                    <label className="form-label">Vesting Years *</label>
+                    <input className="form-input" type="number" min="0" required value={String(form.vestingYears)} onChange={e => setForm({ ...form, vestingYears: e.target.value })} />
                   </div>
                 </div>
 
-                <div className="form-group" style={{ marginBottom: 16 }}>
-                  <label className="form-label">Description</label>
-                  <input className="form-input" placeholder="Brief description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+                  <div className="form-group">
+                    <label className="form-label">Vesting Percent (%) *</label>
+                    <input className="form-input" type="number" min="0" max="100" required value={String(form.vestingPercent)} onChange={e => setForm({ ...form, vestingPercent: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Description</label>
+                    <input className="form-input" placeholder="Brief description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
+                  </div>
                 </div>
               </div>
 

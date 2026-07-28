@@ -73,17 +73,12 @@ export default function Login(): JSX.Element {
     setLoading(true);
     try {
       if (isSignUp) {
-        if (role === 'Employer' && !organisationId && !companyName.trim()) {
-          throw new Error('Enter a Portal Join Code to join an existing company, or a Company Name to register a new one.');
-        }
         await api.post('/api/auth/register', {
           name,
           email,
           password,
-          role,
-          employeeId: role === 'Member' ? employeeId : undefined,
-          organisationId: role === 'Employer' ? organisationId : undefined,
-          companyName: role === 'Employer' && !organisationId ? companyName.trim() : undefined
+          role: 'Member',
+          employerCode: employerCode || undefined
         });
       }
       const res = await api.post('/api/auth/login', { email, password, role: isSignUp ? undefined : loginRole });
@@ -221,102 +216,15 @@ export default function Login(): JSX.Element {
                   />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Register As</label>
-                  <select
+                  <label className="form-label">Employer Code (Optional)</label>
+                  <input
                     className="form-input"
-                    value={role}
-                    onChange={e => {
-                      setRole(e.target.value);
-                      setOrganisationId('');
-                      setEmployerCode('');
-                      setEmployerInfo(null);
-                      setLookupErr('');
-                      setCompanyName('');
-                    }}
-                    style={{ appearance: 'auto' }}
-                  >
-                    <option value="Member">Member (Employee)</option>
-                    <option value="Employer">Employer (Company)</option>
-                  </select>
+                    type="text"
+                    placeholder="e.g. ACME123"
+                    value={employerCode}
+                    onChange={e => setEmployerCode(e.target.value)}
+                  />
                 </div>
-
-                {role === 'Employer' && (
-                  <div className="form-group" style={{ marginBottom: 16 }}>
-                    <label className="form-label">6-Digit Portal Join Code (optional)</label>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>
-                      Joining a company that's already on PensionVault? Enter its code below. Otherwise, leave this blank and enter your company name to register a new one.
-                    </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <input
-                        className="form-input"
-                        type="text"
-                        maxLength={6}
-                        placeholder="Enter the 6-digit portal code"
-                        value={employerCode}
-                        onChange={e => {
-                          setEmployerCode(e.target.value.replace(/\D/g, ''));
-                          setEmployerInfo(null);
-                          setOrganisationId('');
-                          setLookupErr('');
-                        }}
-                        style={{ flex: 1 }}
-                      />
-                      <button
-                        type="button"
-                        className={employerInfo ? "btn btn-success" : "btn btn-outline"}
-                        style={{
-                          padding: '0 16px',
-                          height: 42,
-                          background: employerInfo ? 'var(--success)' : 'var(--card-bg)',
-                          borderColor: employerInfo ? 'var(--success)' : 'var(--card-border)',
-                          color: employerInfo ? '#fff' : 'var(--text-primary)',
-                          fontWeight: 600,
-                          fontSize: 13,
-                          flexShrink: 0
-                        }}
-                        onClick={() => handleLookup(employerCode)}
-                        disabled={lookupLoading || !!employerInfo || !employerCode}
-                      >
-                        {lookupLoading ? '...' : employerInfo ? '✓ Verified' : 'Verify'}
-                      </button>
-                    </div>
-                    {lookupErr && <div style={{ fontSize: 11, color: 'var(--danger)', marginTop: 4 }}>✕ {lookupErr}</div>}
-                    {employerInfo && (
-                      <div style={{ fontSize: 12, color: 'var(--success)', marginTop: 6, padding: '6px 10px', background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 6, lineHeight: 1.4 }}>
-                        ✓ <strong>{employerInfo.companyName}</strong> ({employerInfo.registrationNumber}) found!
-                      </div>
-                    )}
-
-                    {!organisationId && (
-                      <div style={{ marginTop: 12 }}>
-                        <label className="form-label">Company Name *</label>
-                        <input
-                          className="form-input"
-                          type="text"
-                          placeholder="Acme Corp"
-                          value={companyName}
-                          onChange={e => setCompanyName(e.target.value)}
-                        />
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                          This registers a brand-new company. It will need admin approval before you can sign in.
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {role === 'Member' && (
-                  <div className="form-group">
-                    <label className="form-label">Employee ID (Optional)</label>
-                    <input
-                      className="form-input"
-                      type="text"
-                      placeholder="e.g. EMP-1234"
-                      value={employeeId}
-                      onChange={e => setEmployeeId(e.target.value)}
-                    />
-                  </div>
-                )}
               </>
             )}
             <div className="form-group">

@@ -29,6 +29,8 @@ const STATUS_MAP: Record<string | number, string> = {
   'Settled': 'Settled', 'Terminated': 'Terminated'
 };
 
+const NOMINEE_RELATIONS = ['Spouse', 'Child', 'Parent', 'Sibling', 'Other'];
+
 const REQ_STATUS_MAP: Record<string | number, { label: string; cls: string }> = {
   'Pending': { label: 'Pending', cls: 'badge-amber' },
   'Approved': { label: 'Approved', cls: 'badge-green' },
@@ -174,7 +176,27 @@ export default function Annuity(): JSX.Element {
 
   // Edit annuity
   const [editTarget, setEditTarget]   = useState<AnnuityPlan | null>(null);
-  const [editForm, setEditForm]       = useState<{ planType: number | string; purchaseValue: string | number; monthlyPension: string | number; nomineeDetails: string; status: number | string }>({ planType: 0, purchaseValue: '', monthlyPension: '', nomineeDetails: '', status: 0 });
+  const [editForm, setEditForm]       = useState<{
+    planType: number | string;
+    purchaseValue: string | number;
+    monthlyPension: string | number;
+    nomineeName: string;
+    nomineeRelation: string;
+    nomineeRelationOther: string;
+    nomineeBankAccount: string;
+    nomineePercent: number | string;
+    status: number | string;
+  }>({
+    planType: 0,
+    purchaseValue: '',
+    monthlyPension: '',
+    nomineeName: '',
+    nomineeRelation: '',
+    nomineeRelationOther: '',
+    nomineeBankAccount: '',
+    nomineePercent: 100,
+    status: 0,
+  });
   const [editSaving, setEditSaving]   = useState<boolean>(false);
   const [editErr, setEditErr]         = useState<string>('');
 
@@ -363,11 +385,19 @@ export default function Annuity(): JSX.Element {
 
   const openEdit = (plan: AnnuityPlan) => {
     setEditTarget(plan); setEditErr('');
+    const rawRelation = plan.nomineeRelation || '';
+    const hasRawRelation = rawRelation !== '';
+    const isOtherRelation = hasRawRelation && !NOMINEE_RELATIONS.includes(rawRelation);
+
     setEditForm({
       planType:       plan.planType ?? 0,
       purchaseValue:  plan.purchaseValue ?? '',
       monthlyPension: plan.monthlyPension ?? '',
-      nomineeDetails: plan.nomineeDetails ?? '',
+      nomineeName:    plan.nomineeName || '',
+      nomineeRelation: isOtherRelation ? 'Other' : rawRelation,
+      nomineeRelationOther: isOtherRelation ? rawRelation : '',
+      nomineeBankAccount: plan.nomineeBankAccount || '',
+      nomineePercent: plan.nomineePercent ?? 100,
       status:         plan.status ?? 0,
     });
   };
@@ -380,11 +410,15 @@ export default function Annuity(): JSX.Element {
       const planTypeKey  = selectedPlan ? selectedPlan.key : 'LifeAnnuity';
       const statusNames: Record<number, string> = { 0: 'Active', 1: 'Suspended', 2: 'Lapsed', 3: 'Settled', 4: 'Terminated' };
       const statusName   = statusNames[parseInt(String(editForm.status))] || 'Active';
+
       await api.put(`/api/annuity/${editTarget.annuityId}`, {
         planType: planTypeKey,
         purchaseValue: parseFloat(String(editForm.purchaseValue)) || 0,
         monthlyPension: parseFloat(String(editForm.monthlyPension)) || 0,
-        nomineeDetails: editForm.nomineeDetails || '',
+        nomineeName: editForm.nomineeName,
+        nomineeRelation: editForm.nomineeRelation === 'Other' ? (editForm.nomineeRelationOther.trim() || 'Other') : editForm.nomineeRelation,
+        nomineeBankAccount: editForm.nomineeBankAccount,
+        nomineePercent: parseInt(String(editForm.nomineePercent)) || 100,
         status: statusName,
       });
       setEditTarget(null);
@@ -790,12 +824,11 @@ export default function Annuity(): JSX.Element {
                             )}
                             {statusName !== 'Settled' && statusName !== 'Terminated' && (
                               <button className="btn btn-sm btn-primary" onClick={() => {
-                                const nominee = parseNomineeDetails(p.nomineeDetails);
                                 setSelectedAnnuity(p);
                                 setErr('');
                                 setSettleForm({
-                                  nomineeName: nominee.name,
-                                  bankAccountRef: nominee.bankAccount,
+                                  nomineeName: p.nomineeName || '',
+                                  bankAccountRef: p.nomineeBankAccount || '',
                                   settlementAmount: String(p.purchaseValue || '')
                                 });
                                 setShowSettle(true);
@@ -849,9 +882,39 @@ export default function Annuity(): JSX.Element {
                     <input className="form-input" type="number" min="0" step="0.01" required value={editForm.monthlyPension} onChange={e => setEditForm({ ...editForm, monthlyPension: e.target.value })} />
                   </div>
                 </div>
-                <div className="form-group">
-                  <label className="form-label">Nominee Details</label>
-                  <input className="form-input" placeholder="e.g. Jane Doe (Spouse)" value={editForm.nomineeDetails} onChange={e => setEditForm({ ...editForm, nomineeDetails: e.target.value })} />
+                <div style={{ padding: 16, background: 'var(--bg)', border: '1px solid var(--card-border)', borderRadius: 10, marginTop: 12 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>Nominee Details</div>
+                  <div className="form-group" style={{ marginBottom: 12 }}>
+                    <label className="form-label">Nominee Name *</label>
+                    <input className="form-input" placeholder="e.g. Jane Doe" value={editForm.nomineeName} onChange={e => setEditForm({ ...editForm, nomineeName: e.target.value })} required />
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <div className="form-group">
+                      <label className="form-label">Relationship *</label>
+                      <select className="form-input" value={editForm.nomineeRelation} onChange={e => setEditForm({ ...editForm, nomineeRelation: e.target.value })} required>
+                        <option value="">Select relation...</option>
+                        {NOMINEE_RELATIONS.map(r => <option key={r}>{r}</option>)}
+                      </select>
+                      {editForm.nomineeRelation === 'Other' && (
+                        <input
+                          className="form-input"
+                          style={{ marginTop: 8 }}
+                          placeholder="Specify relationship"
+                          value={editForm.nomineeRelationOther}
+                          onChange={e => setEditForm({ ...editForm, nomineeRelationOther: e.target.value })}
+                          required
+                        />
+                      )}
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Nominee Bank Account *</label>
+                      <input className="form-input" placeholder="e.g. HDFC000123" value={editForm.nomineeBankAccount} onChange={e => setEditForm({ ...editForm, nomineeBankAccount: e.target.value })} required />
+                    </div>
+                  </div>
+                  <div className="form-group" style={{ marginTop: 12 }}>
+                    <label className="form-label">Nominee Share (%) *</label>
+                    <input className="form-input" type="number" min="0" max="100" value={editForm.nomineePercent} onChange={e => setEditForm({ ...editForm, nomineePercent: e.target.value })} required />
+                  </div>
                 </div>
               </div>
               <div className="modal-foot">

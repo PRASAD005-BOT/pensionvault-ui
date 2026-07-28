@@ -25,10 +25,10 @@ export interface Member {
   employerId?: string;
   userId?: string;
   profileImageUrl?: string;
-  address?: string;
-  designation?: string;
-  department?: string;
-  basicSalary?: number;
+  nomineeName?: string;
+  nomineeRelation?: string;
+  nomineeBankAccount?: string;
+  nomineePercent?: number;
 }
 
 export interface Employer {
@@ -40,6 +40,7 @@ export interface Employer {
   contactPerson?: string;
   contactEmail?: string;
   contactPhone?: string;
+  portalJoinCode?: string;
   status: string;
 }
 
@@ -144,7 +145,8 @@ export interface FundScheme {
   employeeContributionRate: number;
   employerContributionRate: number;
   interestRatePA: number;
-  vestingSchedule?: string;
+  vestingYears: number;
+  vestingPercent: number;
   description?: string;
   status: string | number;
 }
@@ -173,7 +175,10 @@ export interface AnnuityPlan {
   purchaseValue: number;
   monthlyPension: number;
   annuityStartDate: string;
-  nomineeDetails?: string;
+  nomineeName?: string;
+  nomineeRelation?: string;
+  nomineeBankAccount?: string;
+  nomineePercent?: number;
   status: number | string;
   isDisbursedThisMonth?: boolean;
 }
