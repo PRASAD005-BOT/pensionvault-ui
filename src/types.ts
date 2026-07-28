@@ -135,6 +135,8 @@ export interface LedgerEntry {
   referenceId?: string;
   entryDate: string;
   status: string;
+  memberId?: string;
+  memberName?: string;
 }
 
 export interface FundScheme {

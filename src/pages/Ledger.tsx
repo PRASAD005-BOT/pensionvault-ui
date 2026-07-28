@@ -261,6 +261,7 @@ export default function Ledger(): JSX.Element {
             entryId: e.entryId,
             transactionDate: e.entryDate,
             entryType: isCredit ? 'Credit' : 'Debit',
+            memberName: e.memberName || '—',
             description: String(e.entryType).replace(/([A-Z])/g, ' $1').trim() + ' (Ref: ' + (e.referenceId || 'N/A') + ')',
             amount: e.amount,
             balance: e.balanceAfter
@@ -269,7 +270,8 @@ export default function Ledger(): JSX.Element {
 
     const filtered = entries.map(mapEntry).filter(e =>
         e.description?.toLowerCase().includes(search.toLowerCase()) ||
-        e.entryType?.toLowerCase().includes(search.toLowerCase())
+        e.entryType?.toLowerCase().includes(search.toLowerCase()) ||
+        e.memberName?.toLowerCase().includes(search.toLowerCase())
     );
 
     const isFundAdmin = user?.role === 'FundAdmin' || user?.role === 'Admin';
@@ -327,13 +329,14 @@ export default function Ledger(): JSX.Element {
                     {loading ? <div style={{ padding: 40 }}><div className="spinner" /></div> : (
                         <div className="table-wrap">
                             <table>
-                                <thead><tr><th>Date</th><th>Type</th><th>Description</th><th style={{ textAlign: 'right' }}>Debit (₹)</th><th style={{ textAlign: 'right' }}>Credit (₹)</th><th style={{ textAlign: 'right' }}>Balance (₹)</th></tr></thead>
+                                <thead><tr><th>Date</th><th>Member</th><th>Type</th><th>Description</th><th style={{ textAlign: 'right' }}>Debit (₹)</th><th style={{ textAlign: 'right' }}>Credit (₹)</th><th style={{ textAlign: 'right' }}>Balance (₹)</th></tr></thead>
                                 <tbody>
                                     {filtered.length === 0
-                                        ? <tr><td colSpan={6} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No entries found</td></tr>
+                                        ? <tr><td colSpan={7} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No entries found</td></tr>
                                         : filtered.map((e, i) => (
                                             <tr key={e.entryId || i}>
                                                 <td>{formatDate(e.transactionDate)}</td>
+                                                <td className="bold">{e.memberName}</td>
                                                 <td><span className={`badge ${e.entryType === 'Credit' ? 'badge-green' : 'badge-red'}`}>{e.entryType}</span></td>
                                                 <td>{e.description}</td>
                                                 <td style={{ textAlign: 'right' }} className="amount amount-negative">{e.entryType === 'Debit' ? formatINR(e.amount) : '—'}</td>
