@@ -79,8 +79,9 @@ export default function Members(): JSX.Element {
   const [employerReps, setEmployerReps] = useState<any[]>([]);
   const [repsLoading, setRepsLoading] = useState<boolean>(false);
 
-  // Today's date string for input max attribute
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Today's date string in LOCAL timezone for input max attribute (YYYY-MM-DD)
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
   // STRICT FILTER: Deactivated/Deregistered employers are completely excluded from dropdown selection
   const activeEmployers = employers.filter(emp => {
@@ -147,6 +148,7 @@ export default function Members(): JSX.Element {
     e.preventDefault(); 
     setError('');
 
+    // Set todayDate to midnight local time
     const todayDate = new Date();
     todayDate.setHours(0, 0, 0, 0);
 
@@ -175,7 +177,10 @@ export default function Members(): JSX.Element {
     }
 
     // 5. Date of Birth Validation
-    const dob = new Date(form.dateOfBirth);
+    const [dobY, dobM, dobD] = form.dateOfBirth.split('-').map(Number);
+    const dob = new Date(dobY, dobM - 1, dobD);
+    dob.setHours(0, 0, 0, 0);
+
     if (modalMode !== 'approve') {
       if (isNaN(dob.getTime())) {
         setError('Please enter a valid Date of Birth.');
@@ -188,7 +193,10 @@ export default function Members(): JSX.Element {
     }
 
     // 6. Joining Date Validation
-    const joining = new Date(form.joiningDate);
+    const [jY, jM, jD] = form.joiningDate.split('-').map(Number);
+    const joining = new Date(jY, jM - 1, jD);
+    joining.setHours(0, 0, 0, 0);
+
     if (modalMode !== 'approve') {
       if (isNaN(joining.getTime())) {
         setError('Please enter a valid Joining Date.');
@@ -204,14 +212,22 @@ export default function Members(): JSX.Element {
       }
       const ageAtJoining = joining.getFullYear() - dob.getFullYear();
       const monthDiff = joining.getMonth() - dob.getMonth();
-      const actualAge = monthDiff < 0 ? ageAtJoining - 1 : ageAtJoining;
+      const actualAge = monthDiff < 0 || (monthDiff === 0 && joining.getDate() < dob.getDate()) ? ageAtJoining - 1 : ageAtJoining;
       if (actualAge < 20) {
         setError('Member must be at least 20 years old at the time of joining.');
         return;
       }
     }
 
-    // 7. Nominee Bank Account Validation (Exactly 13 digits if provided)
+    // 7. Nominee Name Validation (Alphabets and spaces only)
+    if ((modalMode === 'create' || modalMode === 'edit' || modalMode === 'self-enroll') && form.nomineeName.trim()) {
+      if (!NAME_PATTERN.test(form.nomineeName.trim())) {
+        setError('Nominee Name should contain alphabets and spaces only.');
+        return;
+      }
+    }
+
+    // 8. Nominee Bank Account Validation (Exactly 13 digits if provided)
     if ((modalMode === 'create' || modalMode === 'edit' || modalMode === 'self-enroll') && form.nomineeBankAccount.trim()) {
       if (!BANK_ACCOUNT_PATTERN.test(form.nomineeBankAccount.trim())) {
         setError('Nominee bank account number must be exactly 13 digits.');
@@ -219,7 +235,7 @@ export default function Members(): JSX.Element {
       }
     }
 
-    // 8. National ID Validation
+    // 9. National ID Validation
     if (modalMode !== 'approve' && form.nationalIdRef.trim()) {
       const pattern = form.idType === 'aadhar' ? AADHAR_PATTERN : PAN_PATTERN;
       if (!pattern.test(form.nationalIdRef.trim())) {
@@ -237,9 +253,12 @@ export default function Members(): JSX.Element {
         await api.put(`/api/members/${form.memberId}/approve`, { membershipNumber: form.membershipNumber, employerId: form.employerId });
       } else if (modalMode === 'edit') {
         await api.put(`/api/members/${form.memberId}`, {
-          name: form.name, dateOfBirth: new Date(form.dateOfBirth).toISOString(),
-          gender: form.gender, nationalIdRef: form.nationalIdRef,
-          employerId: form.employerId, joiningDate: new Date(form.joiningDate).toISOString(),
+          name: form.name, 
+          dateOfBirth: `${form.dateOfBirth}T00:00:00.000Z`,
+          gender: form.gender, 
+          nationalIdRef: form.nationalIdRef,
+          employerId: form.employerId, 
+          joiningDate: `${form.joiningDate}T00:00:00.000Z`,
           nomineeName: form.nomineeName,
           nomineeRelation: nomRelation,
           nomineeBankAccount: form.nomineeBankAccount,
@@ -249,9 +268,12 @@ export default function Members(): JSX.Element {
         });
       } else if (modalMode === 'self-enroll') {
         await api.post('/api/members/self-enroll', {
-          name: form.name, dateOfBirth: new Date(form.dateOfBirth).toISOString(),
-          gender: form.gender, nationalIdRef: form.nationalIdRef,
-          employerId: form.employerId, joiningDate: new Date(form.joiningDate).toISOString(),
+          name: form.name, 
+          dateOfBirth: `${form.dateOfBirth}T00:00:00.000Z`,
+          gender: form.gender, 
+          nationalIdRef: form.nationalIdRef,
+          employerId: form.employerId, 
+          joiningDate: `${form.joiningDate}T00:00:00.000Z`,
           nomineeName: form.nomineeName,
           nomineeRelation: nomRelation,
           nomineeBankAccount: form.nomineeBankAccount,
@@ -263,11 +285,11 @@ export default function Members(): JSX.Element {
           userId: targetUserId,
           membershipNumber: form.membershipNumber,
           name: form.name,
-          dateOfBirth: new Date(form.dateOfBirth).toISOString(),
+          dateOfBirth: `${form.dateOfBirth}T00:00:00.000Z`,
           gender: form.gender,
           nationalIdRef: form.nationalIdRef,
           employerId: form.employerId,
-          joiningDate: new Date(form.joiningDate).toISOString(),
+          joiningDate: `${form.joiningDate}T00:00:00.000Z`,
           nomineeName: form.nomineeName,
           nomineeRelation: nomRelation,
           nomineeBankAccount: form.nomineeBankAccount,
@@ -704,10 +726,19 @@ export default function Members(): JSX.Element {
                   {(modalMode === 'create' || modalMode === 'edit' || modalMode === 'self-enroll') && (
                     <div style={{ gridColumn: '1 / -1', padding: 16, background: 'var(--bg)', border: '1px solid var(--card-border)', borderRadius: 10, marginTop: 12 }}>
                       <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>Nominee Details *</div>
+                      
+                      {/* Nominee Name Input - Alphabets and Spaces Only */}
                       <div className="form-group" style={{ marginBottom: 12 }}>
                         <label className="form-label">Nominee Name *</label>
-                        <input className="form-input" placeholder="e.g. Jane Doe" value={form.nomineeName} onChange={e => setForm({ ...form, nomineeName: e.target.value })} required />
+                        <input 
+                          className="form-input" 
+                          placeholder="e.g. Jane Doe" 
+                          value={form.nomineeName} 
+                          onChange={e => setForm({ ...form, nomineeName: e.target.value.replace(/[^a-zA-Z\s]/g, '') })} 
+                          required 
+                        />
                       </div>
+
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                         <div className="form-group">
                           <label className="form-label">Relationship *</label>

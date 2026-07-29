@@ -88,6 +88,7 @@ export default function Claims(): JSX.Element {
   const [showModal, setModal] = useState(false);
   const [form, setForm]       = useState<ClaimForm>({ memberId: '', claimType: 'PartialWithdrawal', remarks: '', eligibleAmount: '', description: '' });
   const [formErr, setFormErr] = useState('');
+  const [submitting, setSubmitting] = useState(false); // guards against duplicate (double-click) submissions
 
   // Manage (review / disburse / report) modal
   const [manageClaim, setManageClaim] = useState<Claim | null>(null);
@@ -128,7 +129,9 @@ export default function Claims(): JSX.Element {
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault(); setFormErr('');
+    e.preventDefault();
+    if (submitting) return; // ignore rapid repeat submits before the first request resolves
+    setFormErr('');
 
     const amount = parseFloat(form.eligibleAmount) || 0;
     if (amount <= 0) {
@@ -149,6 +152,7 @@ export default function Claims(): JSX.Element {
       return;
     }
 
+    setSubmitting(true);
     try {
       if (form.claimType === 'PartialWithdrawal') {
         await api.post('/api/claims/partial-withdrawal', {
@@ -168,6 +172,7 @@ export default function Claims(): JSX.Element {
       }
       setModal(false); load();
     } catch (err: any) { setFormErr(errMsg(err)); }
+    finally { setSubmitting(false); }
   };
 
   // ---- Manage modal lifecycle ----
@@ -177,6 +182,16 @@ export default function Claims(): JSX.Element {
     setRejectReason('');
     setActionErr('');
     setActionSaving(false);
+  };
+
+  // Read-only report view (used by members — never triggers a status change).
+  const openReport = (c: Claim) => {
+    setRejecting(false);
+    setRejectReason('');
+    setActionErr('');
+    setActionSaving(false);
+    setManageMode('report');
+    setManageClaim(c);
   };
 
   const openManage = async (c: Claim) => {
@@ -245,7 +260,7 @@ export default function Claims(): JSX.Element {
     } catch (err: any) { setActionErr(errMsg(err)); setActionSaving(false); }
   };
 
-  const actionColSpan = isAdminOrFundAdmin ? 7 : 6;
+  const actionColSpan = 7; // Claim ID, Member, Type, Amount, Date, Status, Actions
 
   return (
     <div className="page-body">
@@ -283,7 +298,7 @@ export default function Claims(): JSX.Element {
         {loading ? <div style={{ padding: 40 }}><div className="spinner"/></div> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Claim ID</th><th>Member</th><th>Type</th><th>Eligible Amount</th><th>Claim Date</th><th>Status</th>{isAdminOrFundAdmin && <th>Actions</th>}</tr></thead>
+              <thead><tr><th>Claim ID</th><th>Member</th><th>Type</th><th>Eligible Amount</th><th>Claim Date</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody>
                 {filtered.length === 0 ? (
                   <tr><td colSpan={actionColSpan} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No claims found</td></tr>
@@ -300,16 +315,20 @@ export default function Claims(): JSX.Element {
                     <td className="amount">{formatINR(c.eligibleAmount)}</td>
                     <td>{formatDate(c.claimDate)}</td>
                     <td><StatusBadge s={c.status} /></td>
-                    {isAdminOrFundAdmin && (
-                      <td>
-                        {(c.status === 'Submitted' || c.status === 'UnderReview') &&
-                          <button className="btn btn-sm btn-outline" onClick={() => openManage(c)}>Review</button>}
-                        {c.status === 'Approved' &&
-                          <button className="btn btn-sm btn-primary" onClick={() => openManage(c)}>Disburse</button>}
-                        {(c.status === 'Disbursed' || c.status === 'Rejected') &&
-                          <button className="btn btn-sm btn-outline" onClick={() => openManage(c)}>Report</button>}
-                      </td>
-                    )}
+                    <td>
+                      {isAdminOrFundAdmin ? (
+                        <>
+                          {(c.status === 'Submitted' || c.status === 'UnderReview') &&
+                            <button className="btn btn-sm btn-outline" onClick={() => openManage(c)}>Review</button>}
+                          {c.status === 'Approved' &&
+                            <button className="btn btn-sm btn-primary" onClick={() => openManage(c)}>Disburse</button>}
+                          {(c.status === 'Disbursed' || c.status === 'Rejected') &&
+                            <button className="btn btn-sm btn-outline" onClick={() => openManage(c)}>Report</button>}
+                        </>
+                      ) : (
+                        <button className="btn btn-sm btn-outline" onClick={() => openReport(c)}>Report</button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -389,7 +408,9 @@ export default function Claims(): JSX.Element {
 
               <div className="modal-foot" style={{ padding: '16px 28px 24px 28px', display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
                 <button type="button" className="btn btn-outline" onClick={() => setModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Submit Claim</button>
+                <button type="submit" className="btn btn-primary" disabled={submitting}>
+                  {submitting ? 'Submitting…' : 'Submit Claim'}
+                </button>
               </div>
             </form>
           </div>

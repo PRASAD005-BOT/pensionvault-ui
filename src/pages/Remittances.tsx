@@ -76,6 +76,44 @@ const formatPeriod = (periodStr: string): string => {
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
 
+// Expand a stored period string into the individual YYYY-MM months it covers.
+// Handles monthly ("YYYY-MM"), the quarterly range from the picker ("YYYY-MM~YYYY-MM"),
+// and the legacy quarter marker ("YYYY-Qn"). Returns [] for an unrecognised value.
+const expandPeriodToMonths = (period: string): string[] => {
+  if (!period) return [];
+  const p = period.trim();
+
+  const range = p.match(/^(\d{4})-(\d{2})~(\d{4})-(\d{2})$/);
+  if (range) {
+    const out: string[] = [];
+    let y = parseInt(range[1], 10), m = parseInt(range[2], 10);
+    const ey = parseInt(range[3], 10), em = parseInt(range[4], 10);
+    while (y < ey || (y === ey && m <= em)) {
+      out.push(`${y}-${String(m).padStart(2, '0')}`);
+      m++; if (m > 12) { m = 1; y++; }
+    }
+    return out;
+  }
+
+  const quarter = p.match(/^(\d{4})[- ]?[qQ]([1-4])$/);
+  if (quarter) {
+    const y = parseInt(quarter[1], 10);
+    const start = (parseInt(quarter[2], 10) - 1) * 3 + 1;
+    const out: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      let mm = start + i, yy = y;
+      if (mm > 12) { mm -= 12; yy++; }
+      out.push(`${yy}-${String(mm).padStart(2, '0')}`);
+    }
+    return out;
+  }
+
+  const month = p.match(/^(\d{4})-(\d{2})/);
+  if (month) return [`${month[1]}-${month[2]}`];
+
+  return [];
+};
+
 // Given a year and 0-indexed start month, build the quarter (start + next 2 months).
 const buildQuarter = (year: number, startMonth: number): { value: string; label: string } => {
   const start = new Date(year, startMonth, 1);
@@ -106,6 +144,9 @@ export default function Remittances(): JSX.Element {
   });
   
   const [saving, setSaving] = useState<boolean>(false);
+  // Months already covered by an existing remittance for the selected member —
+  // used to block overlapping period submissions before the request is sent.
+  const [coveredMonths, setCoveredMonths] = useState<string[]>([]);
   const [view, setView] = useState<string>('All');
   const [showReport, setShowReport] = useState<ReconciliationReport | null>(null);
   const [showDefaulterSummary, setShowDefaulterSummary] = useState<ContributionRemittance | null>(null);
@@ -155,6 +196,20 @@ export default function Remittances(): JSX.Element {
     } finally { setLoading(false); }
   };
   useEffect(() => { load(view); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Selected member + their joining month (YYYY-MM) drive the pre-joining guard.
+  const selectedMember = members.find(m => m.memberId === form.memberId);
+  const joiningMonth = selectedMember?.joiningDate ? String(selectedMember.joiningDate).slice(0, 7) : undefined;
+
+  // Fetch the months already covered for the chosen member whenever it changes.
+  useEffect(() => {
+    if (!form.memberId) { setCoveredMonths([]); return; }
+    let active = true;
+    api.get(`/api/remittances/member/${form.memberId}/covered-periods`)
+      .then(res => { if (active) setCoveredMonths(Array.isArray(res.data) ? res.data : []); })
+      .catch(() => { if (active) setCoveredMonths([]); });
+    return () => { active = false; };
+  }, [form.memberId]);
 
   const reconcile = async (id: string) => {
     try { await api.post(`/api/remittances/${id}/reconcile`); load(); } catch {}
@@ -256,9 +311,33 @@ export default function Remittances(): JSX.Element {
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault(); setErr(''); setSaving(true);
+    e.preventDefault();
+    if (saving) return; // guard against duplicate (double-click) submissions
+    setErr('');
+
+    // ---- Period validation (runs before the request is sent) ----
+    const requestedMonths = expandPeriodToMonths(form.payrollPeriod);
+    if (requestedMonths.length === 0) {
+      setErr('Please select a valid payroll period.');
+      return;
+    }
+    // 1. Pre-joining: no requested month may precede the member's joining month.
+    if (joiningMonth) {
+      const beforeJoining = requestedMonths.filter(m => m < joiningMonth);
+      if (beforeJoining.length > 0) {
+        setErr(`Cannot submit a remittance before the member's joining month (${joiningMonth}). Conflicting month(s): ${beforeJoining.join(', ')}.`);
+        return;
+      }
+    }
+    // 2. Overlap: no requested month may already be covered for this member.
+    const overlap = requestedMonths.filter(m => coveredMonths.includes(m));
+    if (overlap.length > 0) {
+      setErr(`A remittance already exists for this member covering: ${overlap.join(', ')}. Overlapping periods are not allowed.`);
+      return;
+    }
+
+    setSaving(true);
     try {
-      const selectedMember = members.find(m => m.memberId === form.memberId);
       const employerId = selectedMember?.employerId || user?.organisationId || '00000000-0000-0000-0000-000000000000';
       const employeeAmt = parseFloat(form.employeeContribution) || 0;
       const employerAmt = parseFloat(form.employerContribution) || 0;
@@ -510,12 +589,13 @@ export default function Remittances(): JSX.Element {
                 <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Payroll Period *</label>
                   {!isQuarterlyMode ? (
-                    <input 
-                      type="month" 
-                      className="form-input" 
-                      value={form.payrollPeriod} 
-                      onChange={e => setForm({ ...form, payrollPeriod: e.target.value })} 
-                      required 
+                    <input
+                      type="month"
+                      className="form-input"
+                      value={form.payrollPeriod}
+                      onChange={e => setForm({ ...form, payrollPeriod: e.target.value })}
+                      required
+                      min={joiningMonth}
                       style={{ cursor: 'pointer' }}
                     />
                   ) : (
@@ -532,6 +612,7 @@ export default function Remittances(): JSX.Element {
                           setForm({ ...form, payrollPeriod: buildQuarter(y, m - 1).value });
                         }}
                         required
+                        min={joiningMonth}
                         style={{ cursor: 'pointer' }}
                       />
                       <div style={{ marginTop: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
