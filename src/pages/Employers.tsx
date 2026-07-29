@@ -91,6 +91,10 @@ export default function Employers(): JSX.Element {
   const [form, setForm] = useState<EmployerForm>(emptyForm);
 
   const isAdmin = user?.role === 'Admin' || user?.role === 'FundAdmin';
+  // Roles allowed to open an employer's remittance list. Compliance officers need
+  // this for auditing; Employer retains access to their own company's remittances.
+  const canViewRemittances = ['Admin', 'FundAdmin', 'Compliance', 'ComplianceOfficer', 'Employer']
+    .includes(user?.role || '');
 
   const load = () => {
     setLoading(true);
@@ -352,7 +356,7 @@ export default function Employers(): JSX.Element {
                       </td>
                       <td>
                         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                          <button className="btn btn-sm btn-outline" onClick={() => openRemittances(emp)}>Remittances</button>
+                          {canViewRemittances && <button className="btn btn-sm btn-outline" onClick={() => openRemittances(emp)}>Remittances</button>}
                           {isAdmin && <button className="btn btn-sm btn-outline" onClick={() => openEdit(emp)}>Edit</button>}
                         </div>
                       </td>
