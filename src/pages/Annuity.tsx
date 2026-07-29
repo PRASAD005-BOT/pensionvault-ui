@@ -169,7 +169,7 @@ export default function Annuity(): JSX.Element {
   const [selectedAnnuity, setSelectedAnnuity] = useState<AnnuityPlan | null>(null);
   const [historyData, setHistoryData]   = useState<PensionDisbursement[]>([]);
   const [settleForm, setSettleForm]     = useState<{ nomineeName: string; bankAccountRef: string; settlementAmount: string }>({ nomineeName: '', bankAccountRef: '', settlementAmount: '' });
-  const [disburseForm, setDisburseForm] = useState<{ month: number; year: number; taxDeducted: number }>({ month: new Date().getMonth() + 1, year: new Date().getFullYear(), taxDeducted: 0 });
+  const [disburseForm, setDisburseForm] = useState<{ month: number; year: number; taxDeducted: string | number }>({ month: new Date().getMonth() + 1, year: new Date().getFullYear(), taxDeducted: '' });
   const [saving, setSaving] = useState<boolean>(false);
   const [err, setErr]       = useState<string>('');
   const [disburseHistory, setDisburseHistory] = useState<PensionDisbursement[]>([]);
@@ -341,11 +341,14 @@ export default function Annuity(): JSX.Element {
     if (saving) return; // prevent double-submit
     setErr(''); setSaving(true);
     if (!selectedAnnuity) return;
+
+    const taxVal = parseFloat(String(disburseForm.taxDeducted)) || 0;
+
     try {
       await api.post(`/api/annuity/${selectedAnnuity.annuityId}/disburse`, {
         month: parseInt(String(disburseForm.month)),
         year: parseInt(String(disburseForm.year)),
-        taxDeducted: parseFloat(String(disburseForm.taxDeducted))
+        taxDeducted: taxVal
       });
       setShowDisburse(false);
       await loadPlans();
@@ -365,7 +368,7 @@ export default function Annuity(): JSX.Element {
   const openDisburse = async (plan: AnnuityPlan) => {
     setSelectedAnnuity(plan);
     setErr('');
-    setDisburseForm({ month: new Date().getMonth() + 1, year: new Date().getFullYear(), taxDeducted: 0 });
+    setDisburseForm({ month: new Date().getMonth() + 1, year: new Date().getFullYear(), taxDeducted: '' });
     try {
       const res = await api.get(`/api/annuity/${plan.annuityId}/disbursements`);
       setDisburseHistory(res.data);
@@ -390,7 +393,7 @@ export default function Annuity(): JSX.Element {
     const isOtherRelation = hasRawRelation && !NOMINEE_RELATIONS.includes(rawRelation);
 
     setEditForm({
-      planType:       plan.planType ?? 0,
+      planType:        plan.planType ?? 0,
       purchaseValue:  plan.purchaseValue ?? '',
       monthlyPension: plan.monthlyPension ?? '',
       nomineeName:    plan.nomineeName || '',
@@ -430,29 +433,32 @@ export default function Annuity(): JSX.Element {
   const handleSettle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return; // prevent double-submit
-    setErr(''); setSaving(true);
+    setErr('');
+
     if (!selectedAnnuity) return;
+
+    // Settlement ALWAYS pays out the exact remaining balance of the annuity purchase value
+    const exactAmount = selectedAnnuity.purchaseValue;
+
+    if (exactAmount <= 0) {
+      setErr('Annuity purchase balance is zero.');
+      return;
+    }
+
+    setSaving(true);
     try {
       await api.post(`/api/annuity/${selectedAnnuity.annuityId}/nominee-settlement`, {
         nomineeName: settleForm.nomineeName,
         bankAccountRef: settleForm.bankAccountRef,
-        settlementAmount: parseFloat(settleForm.settlementAmount)
+        settlementAmount: exactAmount
       });
       setShowSettle(false);
       setSelectedAnnuity(null);
       await loadPlans();
-    } catch (er: any) { setErr(er.response?.data?.error || er.response?.data?.message || 'Failed to settle annuity.'); }
-    finally { setSaving(false); }
-  };
-
-  // Parse nominee details JSON from annuity plan
-  const parseNomineeDetails = (nomineeDetails: string | null | undefined): { name: string; bankAccount: string } => {
-    if (!nomineeDetails) return { name: '', bankAccount: '' };
-    try {
-      const parsed = JSON.parse(nomineeDetails);
-      return { name: parsed.name || '', bankAccount: parsed.bankAccount || '' };
-    } catch {
-      return { name: nomineeDetails, bankAccount: '' };
+    } catch (er: any) { 
+      setErr(er.response?.data?.error || er.response?.data?.message || 'Failed to settle annuity.'); 
+    } finally { 
+      setSaving(false); 
     }
   };
 
@@ -713,9 +719,9 @@ export default function Annuity(): JSX.Element {
       {/* Stats */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 16, marginBottom: 24 }}>
         {[
-          { label: 'Pending Requests',          value: pendingRequests.length,                                           color: pendingRequests.length > 0 ? 'var(--alert)' : 'var(--text-primary)' },
+          { label: 'Pending Requests',         value: pendingRequests.length,                                          color: pendingRequests.length > 0 ? 'var(--alert)' : 'var(--text-primary)' },
           { label: 'Active Plans',               value: plans.filter(p => getStatusName(p.status) === 'Active').length,  color: 'var(--primary)' },
-          { label: 'Total Plans',                value: plans.length,                                                      color: 'var(--text-primary)' },
+          { label: 'Total Plans',                value: plans.length,                                                     color: 'var(--text-primary)' },
           { label: 'Monthly Disbursement Total', value: formatINR(totalMonthly),                                          color: 'var(--success)' },
         ].map(c => (
           <div key={c.label} className="stat-card">
@@ -1108,11 +1114,28 @@ export default function Annuity(): JSX.Element {
                   </div>
                 </div>
                 <div className="form-group" style={{ marginTop: 16 }}>
-                  <label className="form-label">Tax Deducted (₹)</label>
-                  <input className="form-input" type="number" min="0" step="0.01" value={disburseForm.taxDeducted} onChange={e => setDisburseForm({ ...disburseForm, taxDeducted: parseFloat(e.target.value) || 0 })} />
+                  <label className="form-label">Tax Deducted (TDS ₹)</label>
+                  <input 
+                    className="form-input" 
+                    type="number" 
+                    min="0" 
+                    step="0.01" 
+                    placeholder={
+                      selectedAnnuity.monthlyPension * 12 > 250000 
+                        ? "e.g. 500 (Enter TDS as applicable)" 
+                        : "e.g. 10 (Optional / As per tax slab)"
+                    } 
+                    value={String(disburseForm.taxDeducted)} 
+                    onChange={e => setDisburseForm({ ...disburseForm, taxDeducted: e.target.value })} 
+                  />
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                    Leave blank or enter 0 if no TDS is applicable for this payout
+                  </div>
                 </div>
                 <div style={{ marginTop: 12, padding: 12, background: 'rgba(34,197,94,0.06)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 8, fontSize: 13 }}>
-                  Net Payment: <strong style={{ color: 'var(--success)' }}>{formatINR((selectedAnnuity.monthlyPension || 0) - (disburseForm.taxDeducted || 0))}</strong>
+                  Net Payment: <strong style={{ color: 'var(--success)' }}>
+                    {formatINR((selectedAnnuity.monthlyPension || 0) - (parseFloat(String(disburseForm.taxDeducted)) || 0))}
+                  </strong>
                 </div>
               </div>
               <div className="modal-foot">
@@ -1183,7 +1206,9 @@ export default function Annuity(): JSX.Element {
                 <div style={{ background: 'linear-gradient(135deg,rgba(99,102,241,0.1),rgba(99,102,241,0.03))', border: '1px solid rgba(99,102,241,0.25)', borderRadius: 10, padding: 14, marginBottom: 18 }}>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>Member / Plan</div>
                   <div style={{ fontWeight: 700, fontSize: 15 }}>{selectedAnnuity?.memberName}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{getPlanLabel(selectedAnnuity?.planType ?? 0)} · Monthly pension: <strong>{formatINR(selectedAnnuity?.monthlyPension ?? 0)}</strong></div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                    {getPlanLabel(selectedAnnuity?.planType ?? 0)} · Monthly pension: <strong>{formatINR(selectedAnnuity?.monthlyPension ?? 0)}</strong>
+                  </div>
                 </div>
 
                 <div className="form-group">
@@ -1195,9 +1220,18 @@ export default function Annuity(): JSX.Element {
                   <input className="form-input" required placeholder="e.g. SBI12345678" value={settleForm.bankAccountRef} onChange={e => setSettleForm({ ...settleForm, bankAccountRef: e.target.value })} />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Settlement Amount (₹) *</label>
-                  <input className="form-input" type="number" step="0.01" min="0" required value={settleForm.settlementAmount} onChange={e => setSettleForm({ ...settleForm, settlementAmount: e.target.value })} />
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Purchase value pre-filled — edit if paying a different amount</div>
+                  <label className="form-label">Exact Settlement Amount (₹) *</label>
+                  <input 
+                    className="form-input" 
+                    type="text" 
+                    disabled 
+                    readOnly 
+                    value={formatINR(selectedAnnuity.purchaseValue)} 
+                    style={{ background: 'var(--card-border)', opacity: 0.8, cursor: 'not-allowed', fontWeight: 700 }}
+                  />
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                    🔒 Locked to exact remaining balance ({formatINR(selectedAnnuity.purchaseValue)})
+                  </div>
                 </div>
                 <div style={{ marginTop: 8, padding: 10, background: 'rgba(99,102,241,0.06)', borderRadius: 8, fontSize: 12, color: 'var(--text-muted)' }}>
                   ⚠️ After settlement, plan status will be marked as <strong>Settled</strong> and no further disbursements will be processed.

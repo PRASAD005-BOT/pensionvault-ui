@@ -43,6 +43,12 @@ const AADHAR_PATTERN = /^\d{12}$/;
 const PAN_PATTERN = /^[A-Za-z]{5}\d{4}[A-Za-z]$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
 
+// Validation Regex Patterns
+const NAME_PATTERN = /^[a-zA-Z\s]+$/;
+const MEMBERSHIP_PATTERN = /^[A-Z]{3}[0-9]{4}$/;
+const PHONE_PATTERN = /^[0-9]{10}$/;
+const BANK_ACCOUNT_PATTERN = /^[0-9]{13}$/;
+
 const emptyForm: MemberForm = {
   memberId: '', membershipNumber: '', name: '', email: '', phone: '',
   dateOfBirth: '', gender: 'Male', nationalIdRef: '', idType: 'aadhar', employerId: '',
@@ -72,6 +78,9 @@ export default function Members(): JSX.Element {
   const [form, setForm] = useState<MemberForm>(emptyForm);
   const [employerReps, setEmployerReps] = useState<any[]>([]);
   const [repsLoading, setRepsLoading] = useState<boolean>(false);
+
+  // Today's date string for input max attribute
+  const todayStr = new Date().toISOString().split('T')[0];
 
   // STRICT FILTER: Deactivated/Deregistered employers are completely excluded from dropdown selection
   const activeEmployers = employers.filter(emp => {
@@ -135,31 +144,83 @@ export default function Members(): JSX.Element {
   );
 
   const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault(); setError('');
+    e.preventDefault(); 
+    setError('');
 
-    // Email validation
-    if (!EMAIL_PATTERN.test(form.email.trim())) {
+    const todayDate = new Date();
+    todayDate.setHours(0, 0, 0, 0);
+
+    // 1. Full Name Validation (Alphabets and spaces only)
+    if (modalMode !== 'approve' && !NAME_PATTERN.test(form.name.trim())) {
+      setError('Full Name should contain alphabets and spaces only.');
+      return;
+    }
+
+    // 2. Email Validation
+    if (modalMode !== 'approve' && !EMAIL_PATTERN.test(form.email.trim())) {
       setError('Enter a valid email address (e.g., user@example.com).');
       return;
     }
 
-    // Date of Birth and Joining Date validation
-    const dob = new Date(form.dateOfBirth);
-    const joining = new Date(form.joiningDate);
-    if (joining < dob) {
-      setError('Joining date cannot be before date of birth.');
-      return;
-    }
-    const ageAtJoining = joining.getFullYear() - dob.getFullYear();
-    const monthDiff = joining.getMonth() - dob.getMonth();
-    const actualAge = monthDiff < 0 ? ageAtJoining - 1 : ageAtJoining;
-    if (actualAge < 20) {
-      setError('Member must be at least 20 years old at the time of joining.');
+    // 3. Membership Number Validation (3 uppercase letters + 4 digits)
+    if ((modalMode === 'create' || modalMode === 'approve') && !MEMBERSHIP_PATTERN.test(form.membershipNumber.trim())) {
+      setError('Membership Number must be 3 uppercase letters followed by 4 digits (e.g., MEM1234).');
       return;
     }
 
-    // National ID validation
-    if (form.nationalIdRef.trim()) {
+    // 4. Phone Number Validation (Exactly 10 digits if provided)
+    if (modalMode !== 'approve' && form.phone.trim() && !PHONE_PATTERN.test(form.phone.trim())) {
+      setError('Phone number must be exactly 10 digits.');
+      return;
+    }
+
+    // 5. Date of Birth Validation
+    const dob = new Date(form.dateOfBirth);
+    if (modalMode !== 'approve') {
+      if (isNaN(dob.getTime())) {
+        setError('Please enter a valid Date of Birth.');
+        return;
+      }
+      if (dob > todayDate) {
+        setError('Date of Birth cannot exceed the current date.');
+        return;
+      }
+    }
+
+    // 6. Joining Date Validation
+    const joining = new Date(form.joiningDate);
+    if (modalMode !== 'approve') {
+      if (isNaN(joining.getTime())) {
+        setError('Please enter a valid Joining Date.');
+        return;
+      }
+      if (joining > todayDate) {
+        setError('Joining Date cannot exceed the current date.');
+        return;
+      }
+      if (joining < dob) {
+        setError('Joining date cannot be before date of birth.');
+        return;
+      }
+      const ageAtJoining = joining.getFullYear() - dob.getFullYear();
+      const monthDiff = joining.getMonth() - dob.getMonth();
+      const actualAge = monthDiff < 0 ? ageAtJoining - 1 : ageAtJoining;
+      if (actualAge < 20) {
+        setError('Member must be at least 20 years old at the time of joining.');
+        return;
+      }
+    }
+
+    // 7. Nominee Bank Account Validation (Exactly 13 digits if provided)
+    if ((modalMode === 'create' || modalMode === 'edit' || modalMode === 'self-enroll') && form.nomineeBankAccount.trim()) {
+      if (!BANK_ACCOUNT_PATTERN.test(form.nomineeBankAccount.trim())) {
+        setError('Nominee bank account number must be exactly 13 digits.');
+        return;
+      }
+    }
+
+    // 8. National ID Validation
+    if (modalMode !== 'approve' && form.nationalIdRef.trim()) {
       const pattern = form.idType === 'aadhar' ? AADHAR_PATTERN : PAN_PATTERN;
       if (!pattern.test(form.nationalIdRef.trim())) {
         const idLabel = form.idType === 'aadhar' ? '12-digit Aadhar number' : '10-character PAN';
@@ -167,6 +228,7 @@ export default function Members(): JSX.Element {
         return;
       }
     }
+
     setSaving(true);
     try {
       const nomRelation = form.nomineeRelation === 'Other' ? (form.nomineeRelationOther.trim() || 'Other') : form.nomineeRelation;
@@ -468,28 +530,58 @@ export default function Members(): JSX.Element {
                   {modalMode === 'approve' && (
                     <div className="form-group" style={{ marginBottom: 16 }}>
                       <label className="form-label">Membership Number *</label>
-                      <input className="form-input" placeholder="e.g., PV-2026-00003" value={form.membershipNumber} onChange={e => setForm({ ...form, membershipNumber: e.target.value })} required />
+                      <input 
+                        className="form-input" 
+                        maxLength={7}
+                        placeholder="e.g., MEM1234" 
+                        value={form.membershipNumber} 
+                        onChange={e => setForm({ ...form, membershipNumber: e.target.value.toUpperCase() })} 
+                        required 
+                      />
                     </div>
                   )}
                   {modalMode !== 'approve' && (
                     <>
+                      {/* Name input - Only Alphabets and Spaces */}
                       <div className="form-group" style={{ marginBottom: 16 }}>
                         <label className="form-label">Full Name *</label>
-                        <input className="form-input" placeholder="Full name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+                        <input 
+                          className="form-input" 
+                          placeholder="Full name" 
+                          value={form.name} 
+                          onChange={e => setForm({ ...form, name: e.target.value.replace(/[^a-zA-Z\s]/g, '') })} 
+                          required 
+                        />
                       </div>
                       <div className="form-group" style={{ marginBottom: 16 }}>
                         <label className="form-label">Email Address *</label>
                         <input className="form-input" type="email" placeholder="e.g. employee@company.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} required />
                       </div>
                       {modalMode === 'create' && (
+                        /* Membership Number input - Max 7 chars, Uppercase */
                         <div className="form-group" style={{ marginBottom: 16 }}>
                           <label className="form-label">Membership Number *</label>
-                          <input className="form-input" placeholder="e.g., PV-2026-00003" value={form.membershipNumber} onChange={e => setForm({ ...form, membershipNumber: e.target.value })} required />
+                          <input 
+                            className="form-input" 
+                            maxLength={7}
+                            placeholder="e.g., MEM1234" 
+                            value={form.membershipNumber} 
+                            onChange={e => setForm({ ...form, membershipNumber: e.target.value.toUpperCase() })} 
+                            required 
+                          />
                         </div>
                       )}
+                      {/* Date of Birth - max set to today */}
                       <div className="form-group" style={{ marginBottom: 16 }}>
                         <label className="form-label">Date of Birth *</label>
-                        <input className="form-input" type="date" value={form.dateOfBirth} onChange={e => setForm({ ...form, dateOfBirth: e.target.value })} required />
+                        <input 
+                          className="form-input" 
+                          type="date" 
+                          max={todayStr}
+                          value={form.dateOfBirth} 
+                          onChange={e => setForm({ ...form, dateOfBirth: e.target.value })} 
+                          required 
+                        />
                       </div>
                       <div className="form-group" style={{ marginBottom: 16 }}>
                         <label className="form-label">Gender</label>
@@ -497,9 +589,17 @@ export default function Members(): JSX.Element {
                           <option>Male</option><option>Female</option><option>Other</option>
                         </select>
                       </div>
+                      {/* Phone Number - Max 10 digits */}
                       <div className="form-group" style={{ marginBottom: 16 }}>
                         <label className="form-label">Phone Number</label>
-                        <input className="form-input" type="tel" placeholder="e.g. 9876543210" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} />
+                        <input 
+                          className="form-input" 
+                          type="tel" 
+                          maxLength={10}
+                          placeholder="e.g. 9876543210" 
+                          value={form.phone} 
+                          onChange={e => setForm({ ...form, phone: e.target.value.replace(/\D/g, '') })} 
+                        />
                       </div>
                       <div className="form-group" style={{ marginBottom: 16 }}>
                         <label className="form-label">National ID</label>
@@ -559,9 +659,17 @@ export default function Members(): JSX.Element {
                   </div>
 
                   {modalMode !== 'approve' && (
+                    /* Joining Date - max set to today */
                     <div className="form-group" style={{ marginBottom: 16 }}>
                       <label className="form-label">Joining Date *</label>
-                      <input className="form-input" type="date" value={form.joiningDate} onChange={e => setForm({ ...form, joiningDate: e.target.value })} required />
+                      <input 
+                        className="form-input" 
+                        type="date" 
+                        max={todayStr}
+                        value={form.joiningDate} 
+                        onChange={e => setForm({ ...form, joiningDate: e.target.value })} 
+                        required 
+                      />
                     </div>
                   )}
                   {modalMode === 'create' && form.employerId && (
@@ -622,9 +730,17 @@ export default function Members(): JSX.Element {
                             />
                           )}
                         </div>
+                        {/* Nominee Bank Account - Max 13 digits */}
                         <div className="form-group">
                           <label className="form-label">Nominee Bank Account *</label>
-                          <input className="form-input" placeholder="e.g. HDFC000123" value={form.nomineeBankAccount} onChange={e => setForm({ ...form, nomineeBankAccount: e.target.value })} required />
+                          <input 
+                            className="form-input" 
+                            maxLength={13}
+                            placeholder="e.g. 1234567890123" 
+                            value={form.nomineeBankAccount} 
+                            onChange={e => setForm({ ...form, nomineeBankAccount: e.target.value.replace(/\D/g, '') })} 
+                            required 
+                          />
                         </div>
                       </div>
                     </div>

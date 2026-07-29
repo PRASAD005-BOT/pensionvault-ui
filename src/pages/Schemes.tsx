@@ -23,8 +23,8 @@ interface SchemeForm {
 }
 
 const emptyForm: SchemeForm = {
-  schemeName: '', schemeCode: '', employeeContributionRate: '',
-  employerContributionRate: '', interestRatePA: '', vestingYears: 5, vestingPercent: 100,
+  schemeName: '', schemeCode: '', employeeContributionRate: '0',
+  employerContributionRate: '0', interestRatePA: '', vestingYears: 5, vestingPercent: 100,
   schemeType: 0, description: '',
 };
 
@@ -47,17 +47,60 @@ export default function Schemes(): JSX.Element {
   useEffect(() => { load(); }, []);
 
   const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault(); setErr(''); setSaving(true);
+    e.preventDefault(); 
+    setErr(''); 
+
+    const trimmedName = form.schemeName.trim();
+    if (!/[a-zA-Z]/.test(trimmedName)) {
+      setErr('Scheme Name must contain alphabetic characters (cannot be numbers only).');
+      return;
+    }
+
+    const empRate = parseFloat(String(form.employeeContributionRate)) || 0;
+    if (empRate < 0) {
+      setErr('Employee Contribution Rate cannot be negative.');
+      return;
+    }
+
+    const emprRate = parseFloat(String(form.employerContributionRate)) || 0;
+    if (emprRate < 0) {
+      setErr('Employer Contribution Rate cannot be negative.');
+      return;
+    }
+
+    if (empRate === 0 && emprRate === 0) {
+      setErr('At least one contribution rate (Employee or Employer) must be greater than 0%.');
+      return;
+    }
+
+    const interestRate = parseFloat(String(form.interestRatePA));
+    if (isNaN(interestRate) || interestRate <= 0 || interestRate > 100) {
+      setErr('Interest Rate Per Annum must be greater than 0% and cannot exceed 100%.');
+      return;
+    }
+
+    const trimmedDescription = form.description.trim();
+    if (!trimmedDescription) {
+      setErr('Description is required.');
+      return;
+    }
+
+    if (!/[a-zA-Z]/.test(trimmedDescription)) {
+      setErr('Description must contain alphabetic characters (cannot be numbers only).');
+      return;
+    }
+
+    setSaving(true);
     try {
       const payload = {
-        schemeName: form.schemeName,
+        schemeName: trimmedName,
         schemeType: parseInt(String(form.schemeType)),
-        employeeContributionRate: parseFloat(String(form.employeeContributionRate)) || 0,
-        employerContributionRate: parseFloat(String(form.employerContributionRate)) || 0,
-        interestRatePA: parseFloat(String(form.interestRatePA)) || 0,
+        employeeContributionRate: empRate,
+        employerContributionRate: emprRate,
+        interestRatePA: interestRate,
         vestingYears: parseInt(String(form.vestingYears)) || 0,
         vestingPercent: parseInt(String(form.vestingPercent)) || 0,
-        description: form.description,
+        description: trimmedDescription,
       };
       if (editTarget) {
         await api.put(`/api/schemes/${editTarget.schemeId}`, payload);
@@ -65,8 +108,11 @@ export default function Schemes(): JSX.Element {
         await api.post('/api/schemes', payload);
       }
       setModal(false); setEditTarget(null); setForm(emptyForm); load();
-    } catch (er: any) { setErr(er.response?.data?.message || 'Failed to save scheme.'); }
-    finally { setSaving(false); }
+    } catch (er: any) { 
+      setErr(er.response?.data?.error || er.response?.data?.message || 'Failed to save scheme.'); 
+    } finally { 
+      setSaving(false); 
+    }
   };
 
   const openEdit = (s: FundScheme) => {
@@ -74,8 +120,8 @@ export default function Schemes(): JSX.Element {
     setForm({
       schemeName: s.schemeName || '',
       schemeCode: s.schemeCode || '',
-      employeeContributionRate: s.employeeContributionRate ?? '',
-      employerContributionRate: s.employerContributionRate ?? '',
+      employeeContributionRate: s.employeeContributionRate ?? 0,
+      employerContributionRate: s.employerContributionRate ?? 0,
       interestRatePA: s.interestRatePA ?? '',
       vestingYears: s.vestingYears ?? 5,
       vestingPercent: s.vestingPercent ?? 100,
@@ -96,7 +142,7 @@ export default function Schemes(): JSX.Element {
           <div className="page-desc">Configured pension and provident fund schemes</div>
         </div>
         {isAdmin && (
-          <button className="btn btn-primary" onClick={() => { setEditTarget(null); setForm(emptyForm); setModal(true); }}>
+          <button className="btn btn-primary" onClick={() => { setEditTarget(null); setForm(emptyForm); setErr(''); setModal(true); }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             Add Scheme
           </button>
@@ -107,7 +153,7 @@ export default function Schemes(): JSX.Element {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(300px,1fr))', gap: 16 }}>
           {schemes.length === 0 ? (
             <div className="empty-state" style={{ gridColumn: '1/-1' }}>
-              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 17 22 12"/></svg>
               <p>No schemes created yet.</p>
             </div>
           ) : schemes.map(s => {
@@ -224,7 +270,7 @@ export default function Schemes(): JSX.Element {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Scheme Name *</label>
-                    <input className="form-input" value={form.schemeName} onChange={e => setForm({ ...form, schemeName: e.target.value })} required />
+                    <input className="form-input" value={form.schemeName} onChange={e => setForm({ ...form, schemeName: e.target.value })} required placeholder="e.g. Employee Provident Fund" />
                   </div>
                   <div className="form-group">
                     <label className="form-label">Scheme Type *</label>
@@ -240,18 +286,18 @@ export default function Schemes(): JSX.Element {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Employee Contribution Rate (%) *</label>
-                    <input className="form-input" type="number" min="0" max="100" step="0.01" value={String(form.employeeContributionRate)} onChange={e => setForm({ ...form, employeeContributionRate: e.target.value })} required />
+                    <input className="form-input" type="number" min="0" max="100" step="0.01" value={String(form.employeeContributionRate)} onChange={e => setForm({ ...form, employeeContributionRate: e.target.value })} required placeholder="e.g. 12" />
                   </div>
                   <div className="form-group">
                     <label className="form-label">Employer Contribution Rate (%) *</label>
-                    <input className="form-input" type="number" min="0" max="100" step="0.01" value={String(form.employerContributionRate)} onChange={e => setForm({ ...form, employerContributionRate: e.target.value })} required />
+                    <input className="form-input" type="number" min="0" max="100" step="0.01" value={String(form.employerContributionRate)} onChange={e => setForm({ ...form, employerContributionRate: e.target.value })} required placeholder="e.g. 12" />
                   </div>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
-                    <label className="form-label">Interest Rate PA (%)</label>
-                    <input className="form-input" type="number" min="0" step="0.01" value={String(form.interestRatePA)} onChange={e => setForm({ ...form, interestRatePA: e.target.value })} />
+                    <label className="form-label">Interest Rate PA (%) *</label>
+                    <input className="form-input" type="number" min="0.01" max="100" step="0.01" required value={String(form.interestRatePA)} onChange={e => setForm({ ...form, interestRatePA: e.target.value })} placeholder="e.g. 8.15" />
                   </div>
                   <div className="form-group">
                     <label className="form-label">Vesting Years *</label>
@@ -265,8 +311,8 @@ export default function Schemes(): JSX.Element {
                     <input className="form-input" type="number" min="0" max="100" required value={String(form.vestingPercent)} onChange={e => setForm({ ...form, vestingPercent: e.target.value })} />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Description</label>
-                    <input className="form-input" placeholder="Brief description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
+                    <label className="form-label">Description *</label>
+                    <input className="form-input" required placeholder="Brief description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
                   </div>
                 </div>
               </div>

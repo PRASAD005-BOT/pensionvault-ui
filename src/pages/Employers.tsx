@@ -118,7 +118,23 @@ export default function Employers(): JSX.Element {
     setSaving(true); 
     setError('');
     try {
-      // Validate email format — TLD must be at least 3 chars (rejects incomplete ones like .co / .in)
+      const alphaNumericRegex = /^(?=.*[A-Za-z])(?=.*\d)/;
+
+      // Validate Employer ID (if registering new)
+      if (!editTarget && !alphaNumericRegex.test(form.employerCode.trim())) {
+        setError('Employer ID must contain both letters and numbers (e.g., EMP-1001).');
+        setSaving(false);
+        return;
+      }
+
+      // Validate Registration Number
+      if (!alphaNumericRegex.test(form.registrationNumber.trim())) {
+        setError('Registration No (CIN) must contain both letters and numbers (e.g., U74999MH...).');
+        setSaving(false);
+        return;
+      }
+
+      // Validate email format
       const emailPattern = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{3,}$/;
       if (form.contactEmail && !emailPattern.test(form.contactEmail.trim())) {
         setError('Please enter a valid email address with a complete domain (e.g., hr@company.com).');
@@ -140,7 +156,7 @@ export default function Employers(): JSX.Element {
       if (editTarget) {
         await api.put(`/api/employers/${editTarget.employerId}`, {
           companyName: form.companyName.trim(),
-          registrationNumber: form.registrationNumber.trim(),
+          registrationNumber: form.registrationNumber.trim().toUpperCase(),
           industry: form.industry.trim(),
           remittanceFrequency: freqString,
           contactEmail: form.contactEmail.trim(),
@@ -150,9 +166,9 @@ export default function Employers(): JSX.Element {
         });
       } else {
         const res = await api.post('/api/employers', {
-          employerCode: form.employerCode.trim(),
+          employerCode: form.employerCode.trim().toUpperCase(),
           companyName: form.companyName.trim(),
-          registrationNumber: form.registrationNumber.trim(),
+          registrationNumber: form.registrationNumber.trim().toUpperCase(),
           industry: form.industry.trim(),
           remittanceFrequency: freqString,
           contactEmail: form.contactEmail.trim(),
@@ -167,7 +183,7 @@ export default function Employers(): JSX.Element {
       setForm(emptyForm);
       load();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to save employer.');
+      setError(err.response?.data?.message || err.response?.data?.error || 'Failed to save employer.');
     } finally { 
       setSaving(false); 
     }
@@ -223,17 +239,6 @@ export default function Employers(): JSX.Element {
   };
 
   const getFreqName = (f: string | number) => typeof f === 'number' ? { 0: 'Monthly', 1: 'Quarterly' }[f] || f : f;
-  
-  const formatContact = (str: string) => {
-    if (!str) return '—';
-    try {
-      const obj = JSON.parse(str);
-      const filtered = { email: obj.email, phone: obj.phone };
-      return Object.values(filtered).filter(Boolean).join(' • ');
-    } catch { 
-      return str; 
-    }
-  };
 
   const getFallbackCode = (guid: string) => {
     if (!guid) return '123456';
@@ -447,7 +452,7 @@ export default function Employers(): JSX.Element {
                     required
                     disabled={!!editTarget}
                     value={editTarget ? ((editTarget as any).employerCode || '—') : form.employerCode}
-                    onChange={e => setForm({ ...form, employerCode: e.target.value })}
+                    onChange={e => setForm({ ...form, employerCode: e.target.value.toUpperCase() })}
                     placeholder="e.g. EMP-1001"
                     style={editTarget ? { opacity: 0.7 } : undefined}
                   />
@@ -467,7 +472,13 @@ export default function Employers(): JSX.Element {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Registration No (CIN) *</label>
-                    <input className="form-input" required value={form.registrationNumber} onChange={e => setForm({ ...form, registrationNumber: e.target.value })} placeholder="U74999MH..." />
+                    <input 
+                      className="form-input mono" 
+                      required 
+                      value={form.registrationNumber} 
+                      onChange={e => setForm({ ...form, registrationNumber: e.target.value.toUpperCase() })} 
+                      placeholder="e.g. U74999MH..." 
+                    />
                   </div>
                   <div className="form-group">
                     <label className="form-label">Industry</label>
@@ -501,7 +512,7 @@ export default function Employers(): JSX.Element {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Remittance Frequency</label>
-                      <select className="form-input" value={form.remittanceFrequency} onChange={e => setForm({ ...form, remittanceFrequency: e.target.value })}>
+                    <select className="form-input" value={form.remittanceFrequency} onChange={e => setForm({ ...form, remittanceFrequency: e.target.value })}>
                       <option value={0}>Monthly</option>
                       <option value={1}>Quarterly</option>
                     </select>

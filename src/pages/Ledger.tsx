@@ -198,62 +198,66 @@ export default function Ledger(): JSX.Element {
     };
 
     const handleInterestCredit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setInterestErr('');
+    e.preventDefault();
+    setInterestErr('');
 
-        const targetAccId = interestForm.accountId.trim();
-        const targetFy = interestForm.financialYear.trim();
+    const targetAccId = interestForm.accountId.trim();
+    const targetFy = interestForm.financialYear.trim();
 
-        const fyRegex = /^\d{4}-\d{2}$/;
-        if (!fyRegex.test(targetFy)) {
-            setInterestErr("Invalid Financial Year format. Please use YYYY-YY (Example: 2025-26).");
-            return;
+    // 1. Validate GUID format
+    const guidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!guidRegex.test(targetAccId)) {
+        setInterestErr("Please enter a valid Account ID (GUID format).");
+        return;
+    }
+
+    // 2. Validate Financial Year format
+    const fyRegex = /^\d{4}-\d{2}$/;
+    if (!fyRegex.test(targetFy)) {
+        setInterestErr("Invalid Financial Year format. Please use YYYY-YY (Example: 2025-26).");
+        return;
+    }
+
+    setInterestSaving(true);
+    try {
+        await api.post('/api/ledger/interest-credit', {
+            accountId: targetAccId,
+            financialYear: targetFy,
+            interestRate: parseFloat(String(interestForm.interestRate))
+        });
+        fetchGeneral();
+        if (targetAccId) {
+            setAccountId(targetAccId);
+
+            setAccountLoading(true);
+            api.get(`/api/ledger/account/${targetAccId}`)
+                .then(res => setAccountEntries(Array.isArray(res.data) ? res.data : [res.data]))
+                .catch(() => setAccountEntries([]))
+                .finally(() => setAccountLoading(false));
+
+            setInterestRecLoading(true);
+            api.get(`/api/ledger/interest-records/${targetAccId}`)
+                .then(res => setInterestRecords(Array.isArray(res.data) ? res.data : [res.data]))
+                .catch(() => setInterestRecords([]))
+                .finally(() => setInterestRecLoading(false));
         }
+        setShowInterest(false);
+        setInterestForm({ accountId: '', financialYear: '2025-26', interestRate: 8.15 });
+    } catch (er: any) {
+        const serverMsg = er.response?.data?.error || er.response?.data?.message || er.message || '';
+        const status = er.response?.status;
 
-        setInterestSaving(true);
-        try {
-            await api.post('/api/ledger/interest-credit', {
-                accountId: targetAccId,
-                financialYear: targetFy,
-                interestRate: parseFloat(String(interestForm.interestRate))
-            });
-            fetchGeneral();
-            if (targetAccId) {
-                setAccountId(targetAccId);
-
-                setAccountLoading(true);
-                api.get(`/api/ledger/account/${targetAccId}`)
-                    .then(res => setAccountEntries(Array.isArray(res.data) ? res.data : [res.data]))
-                    .catch(() => setAccountEntries([]))
-                    .finally(() => setAccountLoading(false));
-
-                setInterestRecLoading(true);
-                api.get(`/api/ledger/interest-records/${targetAccId}`)
-                    .then(res => setInterestRecords(Array.isArray(res.data) ? res.data : [res.data]))
-                    .catch(() => setInterestRecords([]))
-                    .finally(() => setInterestRecLoading(false));
-            }
-            setShowInterest(false);
-            setInterestForm({ accountId: '', financialYear: '2025-26', interestRate: 8.15 });
-        } catch (er: any) {
-            const serverMsg = er.response?.data?.message || er.response?.data?.error || er.message || '';
-            const status = er.response?.status;
-
-            if (
-                status === 409 ||
-                status === 400 ||
-                serverMsg.toLowerCase().includes('already') ||
-                serverMsg.toLowerCase().includes('credited') ||
-                serverMsg.toLowerCase().includes('failed')
-            ) {
-                setInterestErr(`Interest for Financial Year ${targetFy} has already been credited to this account.`);
-            } else {
-                setInterestErr(serverMsg || 'Failed to credit interest.');
-            }
-        } finally {
-            setInterestSaving(false);
+        if (status === 404 || serverMsg.toLowerCase().includes('not found') || serverMsg.toLowerCase().includes('does not exist')) {
+            setInterestErr("Account ID does not exist. Please enter an existing Account ID.");
+        } else if (status === 409 || serverMsg.toLowerCase().includes('already credited')) {
+            setInterestErr(`Interest for Financial Year ${targetFy} has already been credited to this account.`);
+        } else {
+            setInterestErr(serverMsg || 'Failed to credit interest.');
         }
-    };
+    } finally {
+        setInterestSaving(false);
+    }
+};
 
     const mapEntry = (e: LedgerEntry) => {
         const isCredit = String(e.entryType).includes('Credit');
