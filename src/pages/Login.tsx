@@ -9,6 +9,7 @@ const MIN_PASSWORD_LENGTH = 6;
 export default function Login(): JSX.Element {
   const [isSignUp, setIsSignUp] = useState<boolean>(false);
   const [name, setName]         = useState<string>('');
+  const [phone, setPhone]       = useState<string>('');
   const [email, setEmail]       = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [role, setRole]         = useState<string>('Member');
@@ -73,13 +74,19 @@ export default function Login(): JSX.Element {
     setLoading(true);
     try {
       if (isSignUp) {
-        await api.post('/api/auth/register', {
+        const registerPayload: any = {
           name,
           email,
           password,
+          phone: phone || undefined,
           role: 'Member',
-          employerCode: employerCode || undefined
-        });
+          employeeId: employerCode || undefined
+        };
+        // If employer was found via lookup, send the organisationId
+        if (organisationId) {
+          registerPayload.organisationId = organisationId;
+        }
+        await api.post('/api/auth/register', registerPayload);
       }
       const res = await api.post('/api/auth/login', { email, password, role: isSignUp ? undefined : loginRole });
       login(res.data);
@@ -205,7 +212,7 @@ export default function Login(): JSX.Element {
             {isSignUp && (
               <>
                 <div className="form-group">
-                  <label className="form-label">Full Name</label>
+                  <label className="form-label">Full Name *</label>
                   <input
                     className="form-input"
                     type="text"
@@ -216,19 +223,45 @@ export default function Login(): JSX.Element {
                   />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Employer Code (Optional)</label>
+                  <label className="form-label">Phone Number *</label>
+                  <input
+                    className="form-input"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="10-digit mobile number"
+                    value={phone}
+                    onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Employer Code *</label>
                   <input
                     className="form-input"
                     type="text"
-                    placeholder="e.g. ACME123"
+                    placeholder="e.g. 020205"
                     value={employerCode}
-                    onChange={e => setEmployerCode(e.target.value)}
+                    onChange={e => {
+                      setEmployerCode(e.target.value);
+                      if (e.target.value.trim().length >= 4) {
+                        handleLookup(e.target.value);
+                      }
+                    }}
+                    required
                   />
+                  {lookupLoading && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Looking up employer...</div>}
+                  {lookupErr && <div style={{ fontSize: 11, color: 'var(--danger)', marginTop: 4 }}>{lookupErr}</div>}
+                  {employerInfo && (
+                    <div style={{ fontSize: 11, color: 'var(--success)', marginTop: 4 }}>
+                      Found: {employerInfo.companyName}
+                    </div>
+                  )}
                 </div>
               </>
             )}
             <div className="form-group">
-              <label className="form-label">Email address</label>
+              <label className="form-label">Email address *</label>
               <input
                 className="form-input"
                 type="email"
@@ -243,7 +276,7 @@ export default function Login(): JSX.Element {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Password</label>
+              <label className="form-label">Password *</label>
               <div style={{ position: 'relative' }}>
                 <input
                   className="form-input"

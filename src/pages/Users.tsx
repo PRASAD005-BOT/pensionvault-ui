@@ -46,6 +46,7 @@ export default function Users(): JSX.Element {
   const [loading, setLoading] = useState<boolean>(true);
   const [showModal, setModal] = useState<boolean>(false);
   const [form, setForm] = useState<RegisterUserForm>(emptyForm);
+  const [showPwd, setShowPwd] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [err, setErr] = useState<string>('');
   const [success, setSuccess] = useState<string>('');
@@ -116,6 +117,7 @@ export default function Users(): JSX.Element {
       await api.post('/api/auth/register', payload);
       setSuccess(`User "${form.name}" registered successfully as ${form.role}!`);
       setForm(emptyForm);
+      setShowPwd(false);
       setModal(false);
       loadUsers();
     } catch (error: any) {
@@ -319,7 +321,28 @@ export default function Users(): JSX.Element {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
                   <div className="form-group">
                     <label className="form-label">Password *</label>
-                    <input className="form-input" type="password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder="Min 6 characters" required />
+                    <div style={{ position: 'relative' }}>
+                      <input 
+                        className="form-input" 
+                        type={showPwd ? 'text' : 'password'} 
+                        value={form.password} 
+                        onChange={e => setForm({ ...form, password: e.target.value })} 
+                        placeholder="Min 6 characters" 
+                        required 
+                        style={{ paddingRight: 42 }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPwd(s => !s)}
+                        style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: 0, display: 'flex', alignItems: 'center', lineHeight: 1 }}
+                        tabIndex={-1}
+                      >
+                        {showPwd
+                          ? <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                          : <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        }
+                      </button>
+                    </div>
                   </div>
                   <div className="form-group">
                     <label className="form-label">Role *</label>
@@ -335,8 +358,17 @@ export default function Users(): JSX.Element {
                 </div>
 
                 <div className="form-group" style={{ marginBottom: 16 }}>
-                  <label className="form-label">Phone Number</label>
-                  <input className="form-input" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="e.g. +91 99999 99999" />
+                  <label className="form-label">Phone Number *</label>
+                  <input 
+                    className="form-input" 
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={form.phone} 
+                    onChange={e => setForm({ ...form, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} 
+                    placeholder="10-digit mobile number" 
+                    required
+                  />
                 </div>
 
                 {(form.role === 'Employer' || form.role === 'Member') && (

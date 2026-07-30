@@ -30,6 +30,7 @@ export default function Profile(): JSX.Element {
 
   const [pwdVerificationCode, setPwdVerificationCode] = useState<string>('');
   const [pwdNewPassword, setPwdNewPassword] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
   const [pwdSaving, setPwdSaving] = useState<boolean>(false);
   const [pwdError, setPwdError] = useState<string>('');
   const [pwdSuccess, setPwdSuccess] = useState<string>('');
@@ -51,6 +52,15 @@ export default function Profile(): JSX.Element {
     contactDetails: '',
     contactPhone: ''
   });
+
+  // Calculate minimum retirement date (DOB + 18 Years)
+  const minRetirementDate = form.dateOfBirth
+    ? (() => {
+        const dob = new Date(form.dateOfBirth);
+        dob.setFullYear(dob.getFullYear() + 18);
+        return dob.toISOString().split('T')[0];
+      })()
+    : '';
 
   const loadProfile = async () => {
     try {
@@ -86,9 +96,6 @@ export default function Profile(): JSX.Element {
           contactPhone: emp.data.contactPhone || ''
         }));
       } else {
-        // Staff roles (Admin, FundAdmin, Compliance, InvestmentOfficer/IO) have no extended
-        // member/employer profile — hydrate from the basic user endpoint, falling back to
-        // the logged-in user's session/token data so the form always renders.
         try {
           const me = await api.get('/api/users/me');
           setProfile(me.data);
@@ -117,7 +124,28 @@ export default function Profile(): JSX.Element {
     try {
       if (user?.role === 'Member') {
         if (!profile) return;
-        
+
+        // Validation for Date of Retirement (Must be DOB + 18 Years)
+        if (form.dateOfBirth && form.dateOfRetirement) {
+          const dob = new Date(form.dateOfBirth);
+          const retirement = new Date(form.dateOfRetirement);
+          const minRetirement = new Date(dob);
+          minRetirement.setFullYear(minRetirement.getFullYear() + 18);
+
+          if (retirement < minRetirement) {
+            setError('Date of Retirement must be at least 18 years after Date of Birth.');
+            setSaving(false);
+            return;
+          }
+        }
+
+        // Validation for Nominee Bank Account (Must be exactly 13 numeric digits)
+        if (form.nomineeBankAccount.length !== 13) {
+          setError('Nominee Bank Account must be exactly 13 numeric digits.');
+          setSaving(false);
+          return;
+        }
+
         const updateData = {
           name: form.name,
           gender: form.gender,
@@ -162,7 +190,8 @@ export default function Profile(): JSX.Element {
         }
         await loadProfile();
       } else {
-        const updateData = { name: form.name };
+        const updateData: any = { name: form.name };
+        if (form.contactPhone) updateData.phone = form.contactPhone;
         const response = await api.put('/api/users/me', updateData);
         setSuccess('Profile updated successfully!');
         setTimeout(() => setSuccess(''), 3000);
@@ -233,7 +262,6 @@ export default function Profile(): JSX.Element {
     }
   };
 
-  // Friendly, space-separated role label (e.g. "InvestmentOfficer"/"IO" -> "Investment Officer").
   const rawRole = String(user?.role || '');
   const roleLabel = (rawRole === 'InvestmentOfficer' || rawRole === 'IO')
     ? 'Investment Officer'
@@ -261,7 +289,6 @@ export default function Profile(): JSX.Element {
               <div className="profile-avatar-wrapper" style={{ position: 'relative', cursor: 'pointer' }} onClick={() => document.getElementById('avatar-upload')?.click()}>
                 <div style={{ width: 64, height: 64, borderRadius: '50%', background: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 20, fontWeight: 700, overflow: 'hidden', border: '2px solid var(--card-border)' }}>
                   {user?.profileImageUrl || profile?.profileImageUrl ? (
-                    /* DYNAMIC ROADMAP ALIGNMENT APPLIED HERE */
                     <img 
                       src={
                         (user?.profileImageUrl || profile?.profileImageUrl).startsWith('http')
@@ -393,7 +420,8 @@ export default function Profile(): JSX.Element {
                   </div>
                   <div className="form-group" style={{ flex: 1 }}>
                     <label className="form-label">Date of Retirement</label>
-                    <input className="form-input" type="date" value={form.dateOfRetirement} onChange={e => setForm({ ...form, dateOfRetirement: e.target.value })} />
+                    {/* Minimum date set dynamically to DOB + 18 Years */}
+                    <input className="form-input" type="date" min={minRetirementDate} value={form.dateOfRetirement} onChange={e => setForm({ ...form, dateOfRetirement: e.target.value })} />
                   </div>
                 </div>
 
@@ -417,7 +445,16 @@ export default function Profile(): JSX.Element {
                     </div>
                     <div className="form-group">
                       <label className="form-label">Nominee Bank Account *</label>
-                      <input className="form-input" placeholder="e.g. IFSC/Account Number" value={form.nomineeBankAccount} onChange={e => setForm({ ...form, nomineeBankAccount: e.target.value })} required />
+                      {/* Enforces 13-digit numeric restriction only */}
+                      <input 
+                        className="form-input" 
+                        inputMode="numeric" 
+                        maxLength={13} 
+                        placeholder="13-digit account number" 
+                        value={form.nomineeBankAccount} 
+                        onChange={e => setForm({ ...form, nomineeBankAccount: e.target.value.replace(/\D/g, '').slice(0, 13) })} 
+                        required 
+                      />
                     </div>
                   </div>
                 </div>
@@ -458,16 +495,48 @@ export default function Profile(): JSX.Element {
                       required 
                     />
                   </div>
+
                   <div className="form-group">
                     <label className="form-label">New Password *</label>
-                    <input 
-                      className="form-input" 
-                      type="password" 
-                      placeholder="Minimum 6 characters" 
-                      value={pwdNewPassword} 
-                      onChange={e => setPwdNewPassword(e.target.value)} 
-                      required 
-                    />
+                    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                      <input 
+                        className="form-input" 
+                        type={showPassword ? 'text' : 'password'} 
+                        placeholder="Minimum 6 characters" 
+                        value={pwdNewPassword} 
+                        onChange={e => setPwdNewPassword(e.target.value)} 
+                        required 
+                        style={{ paddingRight: 40 }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        style={{
+                          position: 'absolute',
+                          right: 10,
+                          background: 'none',
+                          border: 'none',
+                          cursor: 'pointer',
+                          color: 'var(--text-muted)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          padding: 4
+                        }}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? (
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                            <line x1="1" y1="1" x2="23" y2="23"></line>
+                          </svg>
+                        ) : (
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
+                          </svg>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
                 
