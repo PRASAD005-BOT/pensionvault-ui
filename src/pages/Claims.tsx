@@ -89,6 +89,8 @@ export default function Claims(): JSX.Element {
   const [form, setForm]       = useState<ClaimForm>({ memberId: '', claimType: 'PartialWithdrawal', remarks: '', eligibleAmount: '', description: '' });
   const [formErr, setFormErr] = useState('');
   const [submitting, setSubmitting] = useState(false); // guards against duplicate (double-click) submissions
+  const [epfBalance, setEpfBalance] = useState<number | null>(null); // EPF (TotalBalance) of selected member; null = unknown
+  const [balanceLoading, setBalanceLoading] = useState(false);
 
   // Manage (review / disburse / report) modal
   const [manageClaim, setManageClaim] = useState<Claim | null>(null);
@@ -119,6 +121,29 @@ export default function Claims(): JSX.Element {
      c.claimType?.toLowerCase().includes(search.toLowerCase()))
   );
 
+  // Fetch the selected member's EPF (TotalBalance) whenever the claim modal is open and the
+  // member changes, so we can validate the requested amount before hitting the backend.
+  useEffect(() => {
+    if (!showModal || !form.memberId) { setEpfBalance(null); return; }
+    let cancelled = false;
+    setBalanceLoading(true);
+    api.get(`/api/fundaccounts/active/member/${form.memberId}`)
+      .then(res => { if (!cancelled) setEpfBalance(res.data?.totalBalance ?? 0); })
+      .catch(() => { if (!cancelled) setEpfBalance(null); }) // unknown (e.g. no account yet) -> let backend decide
+      .finally(() => { if (!cancelled) setBalanceLoading(false); });
+    return () => { cancelled = true; };
+  }, [showModal, form.memberId]);
+
+  // Amounts already reserved by this member's in-flight claims (mirror of the backend rule).
+  const RESERVING_STATUSES = ['Submitted', 'UnderReview', 'Approved'];
+  const reservedForMember = (memberId: string): number =>
+    claims.filter(c => c.memberId === memberId && RESERVING_STATUSES.includes(c.status))
+          .reduce((sum, c) => sum + (c.eligibleAmount || 0), 0);
+
+  const availableEpf = epfBalance == null ? null : Math.max(0, epfBalance - reservedForMember(form.memberId));
+  const requestedAmount = parseFloat(form.eligibleAmount) || 0;
+  const exceedsBalance = availableEpf != null && requestedAmount > availableEpf;
+
   const openSubmit = () => {
     setForm(prev => ({
       memberId: (members.length === 1 && !isAdminOrFundAdmin) ? members[0].memberId : prev.memberId,
@@ -136,6 +161,10 @@ export default function Claims(): JSX.Element {
     const amount = parseFloat(form.eligibleAmount) || 0;
     if (amount <= 0) {
       setFormErr('The requested withdrawal amount must be strictly greater than zero.');
+      return;
+    }
+    if (availableEpf != null && amount > availableEpf) {
+      setFormErr(`Insufficient EPF balance. Available: ${formatINR(availableEpf)}. Please enter an amount within your available balance.`);
       return;
     }
     if (!form.remarks) {
@@ -374,7 +403,16 @@ export default function Claims(): JSX.Element {
 
                 <div className="form-group" style={{ marginBottom: 16 }}>
                   <label className="form-label">Amount (₹) *</label>
-                  <input type="number" className="form-input" required placeholder="Amount to claim" value={form.eligibleAmount} onChange={e => setForm({ ...form, eligibleAmount: e.target.value })} />
+                  <input type="number" min="0" step="0.01" className="form-input" required placeholder="Amount to claim" value={form.eligibleAmount} onChange={e => setForm({ ...form, eligibleAmount: e.target.value })} />
+                  <div style={{ fontSize: 11, marginTop: 6, color: exceedsBalance ? 'var(--danger)' : 'var(--text-muted)' }}>
+                    {balanceLoading
+                      ? 'Checking available EPF balance…'
+                      : availableEpf != null
+                        ? (exceedsBalance
+                            ? `Insufficient EPF balance. Available: ${formatINR(availableEpf)}`
+                            : `Available EPF balance: ${formatINR(availableEpf)} (EPS pension balance is not withdrawable)`)
+                        : 'Available EPF balance will be validated on submission.'}
+                  </div>
                 </div>
 
                 <div className="form-group" style={{ marginBottom: 16 }}>
@@ -408,7 +446,7 @@ export default function Claims(): JSX.Element {
 
               <div className="modal-foot" style={{ padding: '16px 28px 24px 28px', display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
                 <button type="button" className="btn btn-outline" onClick={() => setModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
+                <button type="submit" className="btn btn-primary" disabled={submitting || exceedsBalance}>
                   {submitting ? 'Submitting…' : 'Submit Claim'}
                 </button>
               </div>
