@@ -336,12 +336,22 @@ export default function Remittances(): JSX.Element {
       return;
     }
 
+    const employeeAmt = parseFloat(form.employeeContribution) || 0;
+    const employerAmt = parseFloat(form.employerContribution) || 0;
+    const pensionAmt  = parseFloat(form.pensionAmount) || 0;
+
+    if (employeeAmt < 1000) {
+      setErr('Employee Contribution must be greater than or equal to ₹1,000.');
+      return;
+    }
+    if (employerAmt < 1000) {
+      setErr('Employer Contribution must be greater than or equal to ₹1,000.');
+      return;
+    }
+
     setSaving(true);
     try {
       const employerId = selectedMember?.employerId || user?.organisationId || '00000000-0000-0000-0000-000000000000';
-      const employeeAmt = parseFloat(form.employeeContribution) || 0;
-      const employerAmt = parseFloat(form.employerContribution) || 0;
-      const pensionAmt  = parseFloat(form.pensionAmount) || 0;
 
       await api.post('/api/remittances', {
         employerId,
@@ -631,13 +641,27 @@ export default function Remittances(): JSX.Element {
                 <div className="form-grid">
                   <div className="form-group" style={{ marginBottom: 16 }}>
                     <label className="form-label">Employee Contribution (₹) *</label>
-                    <input className="form-input" type="number" min="0" step="0.01" placeholder="0.00"
-                      value={form.employeeContribution} onChange={e => setForm({ ...form, employeeContribution: e.target.value })} required />
+                    <input
+                      className="form-input"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="1000.00"
+                      value={form.employeeContribution}
+                      onChange={e => setForm({ ...form, employeeContribution: e.target.value.replace(/[^0-9.]/g, '') })}
+                      required
+                    />
                   </div>
                   <div className="form-group" style={{ marginBottom: 16 }}>
                     <label className="form-label">Employer Contribution (₹) *</label>
-                    <input className="form-input" type="number" min="0" step="0.01" placeholder="0.00"
-                      value={form.employerContribution} onChange={e => setForm({ ...form, employerContribution: e.target.value })} required />
+                    <input
+                      className="form-input"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="1000.00"
+                      value={form.employerContribution}
+                      onChange={e => setForm({ ...form, employerContribution: e.target.value.replace(/[^0-9.]/g, '') })}
+                      required
+                    />
                   </div>
                 </div>
 
@@ -652,12 +676,11 @@ export default function Remittances(): JSX.Element {
                   </label>
                   <input
                     className="form-input"
-                    type="number"
-                    min="0"
-                    step="0.01"
+                    type="text"
+                    inputMode="decimal"
                     placeholder="0.00"
                     value={form.pensionAmount}
-                    onChange={e => setForm({ ...form, pensionAmount: e.target.value })}
+                    onChange={e => setForm({ ...form, pensionAmount: e.target.value.replace(/[^0-9.]/g, '') })}
                     required
                     style={{ border: '1.5px solid rgba(99,102,241,0.5)' }}
                   />

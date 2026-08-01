@@ -333,14 +333,24 @@ export default function Ledger(): JSX.Element {
                     {loading ? <div style={{ padding: 40 }}><div className="spinner" /></div> : (
                         <div className="table-wrap">
                             <table>
-                                <thead><tr><th>Date</th><th>Member</th><th>Type</th><th>Description</th><th style={{ textAlign: 'right' }}>Debit (₹)</th><th style={{ textAlign: 'right' }}>Credit (₹)</th><th style={{ textAlign: 'right' }}>Balance (₹)</th></tr></thead>
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        {!isMember && <th>Member</th>}
+                                        <th>Type</th>
+                                        <th>Description</th>
+                                        <th style={{ textAlign: 'right' }}>Debit (₹)</th>
+                                        <th style={{ textAlign: 'right' }}>Credit (₹)</th>
+                                        <th style={{ textAlign: 'right' }}>Balance (₹)</th>
+                                    </tr>
+                                </thead>
                                 <tbody>
                                     {filtered.length === 0
-                                        ? <tr><td colSpan={7} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No entries found</td></tr>
+                                        ? <tr><td colSpan={isMember ? 6 : 7} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No entries found</td></tr>
                                         : filtered.map((e, i) => (
                                             <tr key={e.entryId || i}>
                                                 <td>{formatDate(e.transactionDate)}</td>
-                                                <td className="bold">{e.memberName}</td>
+                                                {!isMember && <td className="bold">{e.memberName}</td>}
                                                 <td><span className={`badge ${e.entryType === 'Credit' ? 'badge-green' : 'badge-red'}`}>{e.entryType}</span></td>
                                                 <td>{e.description}</td>
                                                 <td style={{ textAlign: 'right' }} className="amount amount-negative">{e.entryType === 'Debit' ? formatINR(e.amount) : '—'}</td>

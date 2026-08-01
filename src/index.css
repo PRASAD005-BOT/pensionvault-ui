@@ -108,6 +108,18 @@ body {
 ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
 ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
 
+/* Hide up/down number input spinners globally */
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+input[type=number] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 /* ── Layout ── */
 .app-shell { display: flex; min-height: 100vh; }
 .app-shell.collapsed .sidebar { width: 64px; }
@@ -745,8 +757,23 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 /* Outer shell: full-screen flex row */
 .lp-root {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
   background: var(--main-bg);
+  overflow: hidden;
+}
+.lp-root *::-webkit-scrollbar {
+  display: none;
+}
+.lp-root * {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+@media (max-width: 900px) {
+  .lp-root {
+    height: auto;
+    min-height: 100vh;
+    overflow: auto;
+  }
 }
 
 /* ── LEFT: Branding panel ── */
@@ -757,7 +784,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   display: flex;
   align-items: center;
   justify-content: flex-start;  
-  padding: 60px 48px 60px 56px;
+  padding: 40px 48px 40px 56px;
+  overflow-y: auto;
 }
 @media (max-width: 900px) { .lp-left { display: none; } }
 
@@ -1079,3 +1107,255 @@ input[type="password"]::-ms-reveal,
 input[type="password"]::-ms-clear {
   display: none;
 }
+
+/* ─── Toast Notification System ─────────────────────────────────── */
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-20px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toastFadeOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.94);
+  }
+}
+
+@keyframes toastProgress {
+  from { width: 100%; }
+  to   { width: 0%; }
+}
+
+.pv-toast {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 300px;
+  max-width: 420px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid transparent;
+  background: var(--card-bg);
+  box-shadow: 0 12px 40px -4px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.04) inset;
+  backdrop-filter: blur(12px);
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  animation: toastSlideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  cursor: default;
+  pointer-events: auto;
+}
+
+.pv-toast.leaving {
+  animation: toastFadeOut 0.28s ease-in forwards;
+}
+
+.pv-toast-icon {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+}
+
+.pv-toast-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pv-toast-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
+.pv-toast-message {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.pv-toast-close {
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font-size: 13px;
+  transition: background var(--transition), color var(--transition);
+  line-height: 1;
+  padding: 0;
+}
+.pv-toast-close:hover {
+  background: var(--hover-bg);
+  color: var(--text-primary);
+}
+
+.pv-toast-progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2.5px;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  animation: toastProgress 4s linear forwards;
+}
+
+/* Variants */
+.pv-toast.success {
+  border-color: rgba(16, 185, 129, 0.25);
+  background: linear-gradient(135deg, var(--card-bg) 70%, rgba(16,185,129,0.05));
+}
+.pv-toast.success .pv-toast-icon {
+  background: rgba(16,185,129,0.14);
+  color: var(--success);
+}
+.pv-toast.success .pv-toast-label { color: var(--success); }
+.pv-toast.success .pv-toast-progress { background: var(--success); }
+
+.pv-toast.error {
+  border-color: rgba(239, 68, 68, 0.25);
+  background: linear-gradient(135deg, var(--card-bg) 70%, rgba(239,68,68,0.05));
+}
+.pv-toast.error .pv-toast-icon {
+  background: rgba(239,68,68,0.14);
+  color: var(--danger);
+}
+.pv-toast.error .pv-toast-label { color: var(--danger); }
+.pv-toast.error .pv-toast-progress { background: var(--danger); }
+
+.pv-toast.warning {
+  border-color: rgba(245, 158, 11, 0.25);
+  background: linear-gradient(135deg, var(--card-bg) 70%, rgba(245,158,11,0.05));
+}
+.pv-toast.warning .pv-toast-icon {
+  background: rgba(245,158,11,0.14);
+  color: var(--warning);
+}
+.pv-toast.warning .pv-toast-label { color: var(--warning); }
+.pv-toast.warning .pv-toast-progress { background: var(--warning); }
+
+.pv-toast.info {
+  border-color: rgba(79, 70, 229, 0.25);
+  background: linear-gradient(135deg, var(--card-bg) 70%, rgba(79,70,229,0.05));
+}
+.pv-toast.info .pv-toast-icon {
+  background: rgba(79,70,229,0.14);
+  color: var(--accent);
+}
+.pv-toast.info .pv-toast-label { color: var(--accent); }
+.pv-toast.info .pv-toast-progress { background: var(--accent); }
+
+/* ─── Premium Landing Carousel ─── */
+.lp-carousel-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--card-shadow), inset 0 0 12px rgba(255, 255, 255, 0.02);
+  margin-bottom: 32px;
+  animation: fadeSlideIn 400ms ease both;
+  display: flex;
+  flex-direction: column;
+}
+
+.lp-carousel-img-container {
+  position: relative;
+  width: 100%;
+  padding-top: 58%; /* Aspect ratio matching illustration */
+  background: #09090b;
+  overflow: hidden;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.lp-carousel-img {
+  position: absolute;
+  top: 0; left: 0; width: 100%; height: 100%;
+  object-fit: cover;
+  animation: carouselImageFade 0.6s ease-out forwards;
+}
+
+@keyframes carouselImageFade {
+  from { opacity: 0.6; transform: scale(1.03); filter: blur(4px); }
+  to { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+.lp-carousel-content {
+  padding: 20px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lp-carousel-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.2px;
+}
+
+.lp-carousel-desc {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  margin-bottom: 8px;
+}
+
+.lp-carousel-indicators {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.lp-carousel-dot-wrapper {
+  flex: 1;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: pointer;
+  position: relative;
+}
+
+.lp-carousel-dot-progress {
+  position: absolute;
+  top: 0; left: 0; height: 100%;
+  background: var(--accent);
+  border-radius: 10px;
+  width: 0%;
+  animation: carouselProgressFill 4s linear forwards;
+}
+
+@keyframes carouselProgressFill {
+  from { width: 0%; }
+  to { width: 100%; }
+}
+

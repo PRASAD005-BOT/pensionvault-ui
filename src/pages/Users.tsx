@@ -50,6 +50,7 @@ export default function Users(): JSX.Element {
   const [saving, setSaving] = useState<boolean>(false);
   const [err, setErr] = useState<string>('');
   const [success, setSuccess] = useState<string>('');
+  const [employers, setEmployers] = useState<any[]>([]);
 
   const isAdmin = user?.role === 'Admin' || user?.role === 'FundAdmin';
 
@@ -84,6 +85,7 @@ export default function Users(): JSX.Element {
       });
 
       setUsers(mappedUsers);
+      setEmployers(empList);
     } catch (error) {
       console.error('Failed to load users', error);
     } finally {
@@ -101,6 +103,20 @@ export default function Users(): JSX.Element {
     e.preventDefault();
     setErr('');
     setSuccess('');
+    const MEMBERSHIP_PATTERN = /^[A-Z]{3}[0-9]{4}$/;
+    if (form.employeeId.trim() && !MEMBERSHIP_PATTERN.test(form.employeeId.trim())) {
+      setErr('Employee ID / Employer Code must be exactly 3 letters followed by 4 digits (e.g. EMP1234).');
+      return;
+    }
+
+    if (form.organisationId.trim()) {
+      const GUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+      if (!GUID_PATTERN.test(form.organisationId.trim())) {
+        setErr('Organisation ID must be a valid GUID (e.g. 12345678-abcd-1234-abcd-1234567890ab).');
+        return;
+      }
+    }
+
     setSaving(true);
 
     try {
@@ -121,7 +137,17 @@ export default function Users(): JSX.Element {
       setModal(false);
       loadUsers();
     } catch (error: any) {
-      setErr(error.response?.data?.message || 'Failed to register new user.');
+      let friendly = 'Failed to register new user.';
+      if (error.response?.data?.errors) {
+        const firstKey = Object.keys(error.response.data.errors)[0];
+        const firstErr = error.response.data.errors[firstKey];
+        friendly = Array.isArray(firstErr) ? firstErr[0] : String(firstErr);
+      } else if (error.response?.data?.message) {
+        friendly = error.response.data.message;
+      } else if (error.response?.data?.error) {
+        friendly = error.response.data.error;
+      }
+      setErr(friendly);
     } finally {
       setSaving(false);
     }
@@ -351,8 +377,6 @@ export default function Users(): JSX.Element {
                       <option value="FundAdmin">FundAdmin</option>
                       <option value="Compliance">Compliance</option>
                       <option value="InvestmentOfficer">Investment Officer</option>
-                      <option value="Employer">Employer Representative</option>
-                      <option value="Member">Member</option>
                     </select>
                   </div>
                 </div>
@@ -371,19 +395,39 @@ export default function Users(): JSX.Element {
                   />
                 </div>
 
-                {(form.role === 'Employer' || form.role === 'Member') && (
-                  <div className="form-group" style={{ marginBottom: 16 }}>
-                    <label className="form-label">Organisation ID (GUID)</label>
-                    <input className="form-input" value={form.organisationId} onChange={e => setForm({ ...form, organisationId: e.target.value })} placeholder="e.g. 5F6E1289-..." />
-                  </div>
-                )}
-                
-                {form.role === 'Member' && (
-                  <div className="form-group" style={{ marginBottom: 16 }}>
-                    <label className="form-label">Employee ID</label>
-                    <input className="form-input" value={form.employeeId} onChange={e => setForm({ ...form, employeeId: e.target.value })} placeholder="e.g. EMP10203" />
-                  </div>
-                )}
+                <div className="form-group" style={{ marginBottom: 16 }}>
+                  <label className="form-label">Organisation ID (Optional)</label>
+                  <input
+                    className="form-input"
+                    value={form.organisationId}
+                    onChange={e => setForm({ ...form, organisationId: e.target.value })}
+                    placeholder="e.g. 5F6E1289-..."
+                  />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 16 }}>
+                  <label className="form-label">Employee ID / Employer Code (Optional)</label>
+                  <input
+                    className="form-input"
+                    maxLength={7}
+                    placeholder="e.g. EMP1234"
+                    value={form.employeeId}
+                    onChange={e => {
+                      const raw = e.target.value.toUpperCase();
+                      let formatted = '';
+                      for (let i = 0; i < raw.length; i++) {
+                        const char = raw[i];
+                        if (i < 3) {
+                          if (/[A-Z]/.test(char)) formatted += char;
+                        } else {
+                          if (/[0-9]/.test(char)) formatted += char;
+                        }
+                      }
+                      setForm({ ...form, employeeId: formatted });
+                    }}
+                  />
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Must be 3 letters followed by 4 numbers.</div>
+                </div>
               </div>
 
               <div 

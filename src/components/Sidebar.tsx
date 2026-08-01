@@ -45,7 +45,11 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         if (item.to === '/dashboard') return true;
         if (item.to === '/notifications') return true;
         if (role === 'Admin' || role === 'FundAdmin') return true;
-        if (role === 'Member') return ['/claims', '/ledger', '/annuity'].includes(item.to);
+        if (role === 'Member') {
+            const isPendingOrRejected = !user?.employeeId || user.employeeId.startsWith('PENDING') || user.employeeId.startsWith('REJECTED');
+            if (isPendingOrRejected) return false;
+            return ['/claims', '/ledger', '/annuity'].includes(item.to);
+        }
         if (role === 'Employer') return ['/members', '/remittances'].includes(item.to);
         if (role === 'InvestmentOfficer') return ['/investments', '/reports'].includes(item.to);
         if (role === 'Compliance') return ['/employers', '/reports'].includes(item.to);

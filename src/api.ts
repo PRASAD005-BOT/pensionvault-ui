@@ -11,7 +11,54 @@ api.interceptors.request.use(cfg => {
 });
 
 api.interceptors.response.use(
-  r => r,
+  r => {
+    const method = r.config.method?.toLowerCase();
+    const url = r.config.url?.toLowerCase() || '';
+    
+    // Intercept database writes (POST, PUT, DELETE, PATCH)
+    if (method && ['post', 'put', 'patch', 'delete'].includes(method)) {
+      let msg = 'Action completed successfully!';
+      
+      if (url.includes('/auth/login')) {
+        msg = 'Logged in successfully!';
+      } else if (url.includes('/auth/register')) {
+        msg = 'Registration completed successfully!';
+      } else if (url.includes('/members/self-enroll')) {
+        msg = 'Profile submitted successfully for verification!';
+      } else if (url.includes('/members') && method === 'post') {
+        msg = 'Member enrolled successfully!';
+      } else if (url.includes('/members') && method === 'put') {
+        msg = 'Member details updated successfully!';
+      } else if (url.includes('/remittances') && method === 'post') {
+        msg = 'Contribution remittance submitted successfully!';
+      } else if (url.includes('/claims') && method === 'post') {
+        msg = 'Pension claim submitted successfully!';
+      } else if (url.includes('/claims') && method === 'put') {
+        msg = 'Claim status updated successfully!';
+      } else if (url.includes('/portfolios')) {
+        msg = method === 'post' ? 'Investment added successfully!' : 'Portfolio allocations updated successfully!';
+      } else if (url.includes('/corpus')) {
+        msg = method === 'post' ? 'Corpus record created successfully!' : 'Corpus record updated successfully!';
+      } else if (url.includes('/shortfall-requests') && url.includes('/resolve')) {
+        msg = 'Shortfall resolved successfully!';
+      } else if (url.includes('/shortfall-requests') && url.includes('/reject')) {
+        msg = 'Shortfall rejected successfully!';
+      } else if (url.includes('/shortfall-requests') && method === 'post') {
+        msg = 'Shortfall request raised successfully!';
+      } else if (url.includes('/notifications/read-all')) {
+        msg = 'All notifications marked as read!';
+      } else {
+        if (method === 'post') msg = 'Record created successfully!';
+        else if (method === 'put' || method === 'patch') msg = 'Changes saved successfully!';
+        else if (method === 'delete') msg = 'Record deleted successfully!';
+      }
+
+      if (typeof window !== 'undefined' && (window as any).showToast) {
+        (window as any).showToast(msg, 'success');
+      }
+    }
+    return r;
+  },
   err => {
     if (err.response?.status === 401) {
       localStorage.removeItem('pv_token');
@@ -19,18 +66,23 @@ api.interceptors.response.use(
       window.location.href = '/login';
     }
     if (!err.response) {
-      // No HTTP response at all (connection refused, CORS, service down) — axios's
-      // generic "Network Error" gives no useful detail, so surface something actionable.
       err.friendlyMessage = 'Cannot reach the server. It may still be starting up — please try again in a few seconds.';
     }
+
+    // Trigger error toast for request failures
+    const errorMsg = err.response?.data?.error || err.response?.data?.message || err.friendlyMessage || err.message || 'An error occurred.';
+    if (typeof window !== 'undefined' && (window as any).showToast) {
+      (window as any).showToast(errorMsg, 'error');
+    }
+
     return Promise.reject(err);
   }
 );
 
 export default api;
 
-export const formatINR = (n: number | null | undefined): string =>
-  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n ?? 0);
+export const formatINR = (n: number | null | undefined, decimals: number = 0): string =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(n ?? 0);
 
 export const formatDate = (d: string | null | undefined): string => {
   if (!d) return '—';

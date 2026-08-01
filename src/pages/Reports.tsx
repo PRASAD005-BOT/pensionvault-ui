@@ -294,17 +294,16 @@ export default function Reports(): JSX.Element {
               <div className="table-wrap">
                 <table>
                   <thead>
-                    <tr><th>Timestamp</th><th>Action</th><th>Entity</th><th>Entity ID</th><th>Performed By</th></tr>
+                    <tr><th>Timestamp</th><th>Action</th><th>Entity</th><th>Performed By</th></tr>
                   </thead>
                   <tbody>
                     {pagedLogs.length === 0
-                      ? <tr><td colSpan={5} style={{textAlign:'center',padding:40,color:'var(--text-muted)'}}>No audit logs found. Actions taken in the system will appear here.</td></tr>
+                      ? <tr><td colSpan={4} style={{textAlign:'center',padding:40,color:'var(--text-muted)'}}>No audit logs found. Actions taken in the system will appear here.</td></tr>
                       : pagedLogs.map((l, i) => (
                         <tr key={l.auditId || i}>
                           <td className="mono" style={{ fontSize: 11 }}>{formatDateTime(l.timestamp)}</td>
                           <td><span className={`badge ${l.action?.includes('Delete') ? 'badge-red' : l.action?.includes('Create') ? 'badge-green' : 'badge-blue'}`}>{l.action}</span></td>
                           <td>{l.entityType}</td>
-                          <td className="mono" style={{ fontSize: 11 }}>{l.recordId?.slice(0, 8)}…</td>
                           <td className="bold">{l.userName}</td>
                         </tr>
                       ))}

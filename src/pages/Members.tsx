@@ -47,7 +47,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
 const NAME_PATTERN = /^[a-zA-Z\s]+$/;
 const MEMBERSHIP_PATTERN = /^[A-Z]{3}[0-9]{4}$/;
 const PHONE_PATTERN = /^[0-9]{10}$/;
-const BANK_ACCOUNT_PATTERN = /^[0-9]{13}$/;
+const BANK_ACCOUNT_PATTERN = /^[0-9]{9,13}$/;
 
 const emptyForm: MemberForm = {
   memberId: '', membershipNumber: '', name: '', email: '', phone: '',
@@ -227,10 +227,10 @@ export default function Members(): JSX.Element {
       }
     }
 
-    // 8. Nominee Bank Account Validation (Exactly 13 digits if provided)
+    // 8. Nominee Bank Account Validation (9 to 13 digits if provided)
     if ((modalMode === 'create' || modalMode === 'edit' || modalMode === 'self-enroll') && form.nomineeBankAccount.trim()) {
       if (!BANK_ACCOUNT_PATTERN.test(form.nomineeBankAccount.trim())) {
-        setError('Nominee bank account number must be exactly 13 digits.');
+        setError('Nominee bank account number must be a 9 to 13 digit number.');
         return;
       }
     }
@@ -372,6 +372,15 @@ export default function Members(): JSX.Element {
     });
     setModal(true);
   };
+  const handleReject = async (m: any) => {
+    if (!window.confirm(`Are you sure you want to reject member ${m.name}?`)) return;
+    try {
+      await api.put(`/api/members/${m.memberId}/reject`);
+      load();
+    } catch (err: any) {
+      alert(err.friendlyMessage || err.response?.data?.error || err.response?.data?.message || 'Failed to reject member.');
+    }
+  };
 
   const openDetail = async (m: any) => {
     setDetail(m); setDetailTab('accounts'); setFundAcc([]); setMemberContribs([]); setMemberLedger([]); setMemberClaims([]); setLoadDetail(true);
@@ -426,32 +435,36 @@ export default function Members(): JSX.Element {
               <thead>
                 <tr>
                   <th>Membership No</th><th>Name</th><th>Employer</th>
-                  <th>Joining Date</th><th>Status</th><th>Actions</th>
+                  <th>Joining Date</th><th>Status</th><th style={{ width: 220 }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.length === 0 ? (
                   <tr><td colSpan={6} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No members found</td></tr>
                 ) : filtered.map(m => {
-                  const isPending = m.membershipNumber?.startsWith('PENDING');
+                  const isPending = m.membershipNumber?.startsWith('PENDING') || m.status === 'Pending';
+                  const isRejected = m.membershipNumber?.startsWith('REJECTED') || m.status === 'Rejected';
                   return (
                     <tr key={m.memberId}>
-                      <td className="mono" style={{ color: isPending ? 'var(--alert)' : '' }}>
-                        {isPending ? 'Pending Approval' : m.membershipNumber}
+                      <td className="mono" style={{ color: isPending ? 'var(--alert)' : isRejected ? 'var(--danger)' : '' }}>
+                        {isPending ? 'Pending Approval' : isRejected ? 'Rejected' : m.membershipNumber}
                       </td>
                       <td className="bold">{m.name}</td>
                       <td>{m.employerName}</td>
                       <td>{formatDate(m.joiningDate)}</td>
                       <td>
-                        <StatusBadge s={isPending ? 'Pending' : m.status} />
+                        <StatusBadge s={m.status} />
                       </td>
                       <td>
-                        <div style={{ display: 'flex', gap: 4 }}>
+                        <div style={{ display: 'flex', gap: 6, width: 'max-content' }}>
                           <button className="btn btn-sm btn-outline" onClick={() => openDetail(m)}>View</button>
                           {isPending && isAdminOrFundAdmin && (
-                            <button className="btn btn-sm btn-success" onClick={() => openApprove(m)}>Approve</button>
+                            <>
+                              <button className="btn btn-sm btn-success" onClick={() => openApprove(m)}>Approve</button>
+                              <button className="btn btn-sm btn-danger" onClick={() => handleReject(m)}>Reject</button>
+                            </>
                           )}
-                          {!isPending && isAdminOrFundAdmin && (
+                          {!isPending && !isRejected && isAdminOrFundAdmin && (
                             <button className="btn btn-sm btn-outline" onClick={() => openEdit(m)}>Edit</button>
                           )}
                         </div>

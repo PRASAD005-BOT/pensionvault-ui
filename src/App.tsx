@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AuthProvider, ThemeProvider, useAuth } from './context';
 import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
@@ -22,9 +22,18 @@ import './index.css';
 
 function Layout(): JSX.Element {
   const { user } = useAuth();
+  const location = useLocation();
   const [isCollapsed, setIsCollapsed] = React.useState(false);
   const [isMobileOpen, setIsMobileOpen] = React.useState(false);
   if (!user) return <Navigate to="/login" replace />;
+
+  if (user.role === 'Member') {
+    const isPendingOrRejected = !user.employeeId || user.employeeId.startsWith('PENDING') || user.employeeId.startsWith('REJECTED');
+    if (isPendingOrRejected && !['/dashboard', '/notifications', '/profile'].includes(location.pathname)) {
+      return <Navigate to="/dashboard" replace />;
+    }
+  }
+
   return (
     <div className={`app-shell ${isCollapsed ? 'collapsed' : ''}`}>
       <Sidebar
@@ -52,7 +61,43 @@ function LoginRoute(): JSX.Element {
   return <Login />;
 }
 
+interface ToastItem {
+  id: string;
+  message: string;
+  type: 'success' | 'error' | 'warning' | 'info';
+  leaving?: boolean;
+}
+
+const TOAST_ICONS: Record<string, string> = {
+  success: '✓',
+  error: '✕',
+  warning: '!',
+  info: 'i',
+};
+
+const TOAST_LABELS: Record<string, string> = {
+  success: 'Success',
+  error: 'Error',
+  warning: 'Warning',
+  info: 'Info',
+};
+
 export default function App(): JSX.Element {
+  const [toasts, setToasts] = React.useState<ToastItem[]>([]);
+
+  const dismiss = React.useCallback((id: string) => {
+    setToasts(prev => prev.map(t => t.id === id ? { ...t, leaving: true } : t));
+    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 290);
+  }, []);
+
+  React.useEffect(() => {
+    (window as any).showToast = (message: string, type: 'success' | 'error' | 'warning' | 'info' = 'success') => {
+      const id = Math.random().toString(36).substring(2, 9);
+      setToasts(prev => [...prev, { id, message, type }]);
+      setTimeout(() => dismiss(id), 4000);
+    };
+  }, [dismiss]);
+
   return (
     <BrowserRouter>
       <ThemeProvider>
@@ -80,8 +125,45 @@ export default function App(): JSX.Element {
               <Route path="*"            element={<Navigate to="/dashboard" replace />} />
             </Route>
           </Routes>
+
+          {/* ── Toast Notification Portal ── */}
+          <div style={{
+            position: 'fixed',
+            top: 24,
+            right: 24,
+            zIndex: 9999,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+            pointerEvents: 'none',
+            alignItems: 'flex-end',
+          }}>
+            {toasts.map(t => (
+              <div key={t.id} className={`pv-toast ${t.type}${t.leaving ? ' leaving' : ''}`}>
+                {/* Coloured icon tile */}
+                <div className="pv-toast-icon">
+                  <strong style={{ fontFamily: 'monospace', fontSize: 14 }}>{TOAST_ICONS[t.type]}</strong>
+                </div>
+
+                {/* Label + message */}
+                <div className="pv-toast-body">
+                  <span className="pv-toast-label">{TOAST_LABELS[t.type]}</span>
+                  <span className="pv-toast-message">{t.message}</span>
+                </div>
+
+                {/* Dismiss button */}
+                <button className="pv-toast-close" onClick={() => dismiss(t.id)} aria-label="Dismiss">
+                  ✕
+                </button>
+
+                {/* Auto-drain progress bar */}
+                <div className="pv-toast-progress" />
+              </div>
+            ))}
+          </div>
         </AuthProvider>
       </ThemeProvider>
     </BrowserRouter>
   );
 }
+

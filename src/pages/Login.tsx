@@ -1,10 +1,72 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api';
 import { useAuth } from '../context';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 6;
+
+const CAROUSEL_SLIDES = [
+  {
+    image: '/illus_members.png',
+    title: 'Member & Employer Management',
+    desc: 'Enrol members, manage employers and track full service history with automatic status updates.',
+  },
+  {
+    image: '/illus_corpus.png',
+    title: 'Fund Corpus & Investments',
+    desc: 'Real-time corpus tracking, smart portfolio allocation and double-entry ledger records.',
+  },
+  {
+    image: '/illus_claims.png',
+    title: 'Claims & Pension Settlements',
+    desc: 'Submit, review, approve and disburse PF withdrawals, gratuity and pension claims with a full audit trail.',
+  },
+  {
+    image: '/illus_compliance.png',
+    title: 'Compliance & Audit Trail',
+    desc: 'Enterprise-grade audit logs and real-time statutory reporting for regulatory compliance.',
+  },
+];
+
+function LandingCarousel(): JSX.Element {
+  const [current, setCurrent] = useState<number>(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrent(c => (c + 1) % CAROUSEL_SLIDES.length);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const slide = CAROUSEL_SLIDES[current];
+
+  return (
+    <div className="lp-carousel-card">
+      <div className="lp-carousel-img-container">
+        <img key={current} src={slide.image} alt={slide.title} className="lp-carousel-img" />
+      </div>
+      <div className="lp-carousel-content">
+        <h3 className="lp-carousel-title">{slide.title}</h3>
+        <p className="lp-carousel-desc">{slide.desc}</p>
+        
+        {/* Progress indicator segment dashes */}
+        <div className="lp-carousel-indicators">
+          {CAROUSEL_SLIDES.map((_, idx) => (
+            <div 
+              key={idx} 
+              className={`lp-carousel-dot-wrapper ${idx === current ? 'active' : ''}`}
+              onClick={() => setCurrent(idx)}
+              title={`Go to slide ${idx + 1}`}
+            >
+              {idx === current && <div className="lp-carousel-dot-progress" />}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function Login(): JSX.Element {
   const [isSignUp, setIsSignUp] = useState<boolean>(false);
@@ -74,18 +136,12 @@ export default function Login(): JSX.Element {
     setLoading(true);
     try {
       if (isSignUp) {
-        const registerPayload: any = {
+        const registerPayload = {
           name,
           email,
           password,
-          phone: phone || undefined,
-          role: 'Member',
-          employeeId: employerCode || undefined
+          role: 'Member'
         };
-        // If employer was found via lookup, send the organisationId
-        if (organisationId) {
-          registerPayload.organisationId = organisationId;
-        }
         await api.post('/api/auth/register', registerPayload);
       }
       const res = await api.post('/api/auth/login', { email, password, role: isSignUp ? undefined : loginRole });
@@ -121,39 +177,8 @@ export default function Login(): JSX.Element {
             <p className="lp-headline-p">A unified platform to manage member enrolment, employer contributions, benefit claims, investments and statutory compliance.</p>
           </div>
 
-          {/* Features */}
-          <ul className="lp-features">
-            {[
-              {
-                icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
-                title: 'Member & Employer Management',
-                desc: 'Enrol members, manage employers and track full service history',
-              },
-              {
-                icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></svg>,
-                title: 'Fund Corpus & Investments',
-                desc: 'Real-time corpus tracking, portfolio allocation and ledger',
-              },
-              {
-                icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>,
-                title: 'Claims & Settlements',
-                desc: 'End-to-end PF withdrawal, gratuity and pension disbursement',
-              },
-              {
-                icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>,
-                title: 'Compliance & Audit Trail',
-                desc: 'Full audit logs and statutory reporting for regulatory bodies',
-              },
-            ].map(f => (
-              <li key={f.title} className="lp-feature">
-                <div className="lp-feature-icon">{f.icon}</div>
-                <div>
-                  <div className="lp-feature-title">{f.title}</div>
-                  <div className="lp-feature-desc">{f.desc}</div>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {/* Features Cartoon Carousel */}
+          <LandingCarousel />
 
           {/* Security note */}
           <div className="lp-security">
@@ -221,42 +246,6 @@ export default function Login(): JSX.Element {
                     onChange={e => setName(e.target.value)}
                     required autoFocus={isSignUp}
                   />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Phone Number *</label>
-                  <input
-                    className="form-input"
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={10}
-                    placeholder="10-digit mobile number"
-                    value={phone}
-                    onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                    required
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Employer Code *</label>
-                  <input
-                    className="form-input"
-                    type="text"
-                    placeholder="e.g. 020205"
-                    value={employerCode}
-                    onChange={e => {
-                      setEmployerCode(e.target.value);
-                      if (e.target.value.trim().length >= 4) {
-                        handleLookup(e.target.value);
-                      }
-                    }}
-                    required
-                  />
-                  {lookupLoading && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Looking up employer...</div>}
-                  {lookupErr && <div style={{ fontSize: 11, color: 'var(--danger)', marginTop: 4 }}>{lookupErr}</div>}
-                  {employerInfo && (
-                    <div style={{ fontSize: 11, color: 'var(--success)', marginTop: 4 }}>
-                      Found: {employerInfo.companyName}
-                    </div>
-                  )}
                 </div>
               </>
             )}

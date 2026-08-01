@@ -164,7 +164,7 @@ export default function Claims(): JSX.Element {
       return;
     }
     if (availableEpf != null && amount > availableEpf) {
-      setFormErr(`Insufficient EPF balance. Available: ${formatINR(availableEpf)}. Please enter an amount within your available balance.`);
+      setFormErr(`Insufficient EPF balance. Available: ${formatINR(availableEpf, 2)}. Please enter an amount within your available balance.`);
       return;
     }
     if (!form.remarks) {
@@ -409,8 +409,8 @@ export default function Claims(): JSX.Element {
                       ? 'Checking available EPF balance…'
                       : availableEpf != null
                         ? (exceedsBalance
-                            ? `Insufficient EPF balance. Available: ${formatINR(availableEpf)}`
-                            : `Available EPF balance: ${formatINR(availableEpf)} (EPS pension balance is not withdrawable)`)
+                            ? `Insufficient EPF balance. Available: ${formatINR(availableEpf, 2)}`
+                            : `Available EPF balance: ${formatINR(availableEpf, 2)} (EPS pension balance is not withdrawable)`)
                         : 'Available EPF balance will be validated on submission.'}
                   </div>
                 </div>

@@ -51,6 +51,84 @@ function StatusBadge({ s }: StatusBadgeProps): JSX.Element {
   return <span className={`badge ${map[s] || 'badge-gray'}`}>{s}</span>;
 }
 
+interface WelcomeBannerProps {
+  name: string;
+  role: string;
+}
+
+function WelcomeBanner({ name, role }: WelcomeBannerProps): JSX.Element {
+  const formatRole = (r: string) => {
+    if (r === 'FundAdmin') return 'Fund Administrator';
+    if (r === 'InvestmentOfficer') return 'Investment Officer';
+    return r;
+  };
+
+  const getGreeting = () => {
+    const hr = new Date().getHours();
+    if (hr < 12) return 'Good morning';
+    if (hr < 17) return 'Good afternoon';
+    return 'Good evening';
+  };
+
+  const todayStr = new Date().toLocaleDateString('en-IN', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
+
+  return (
+    <div 
+      style={{
+        background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, rgba(139, 92, 246, 0.08) 100%)',
+        border: '1.5px solid rgba(99, 102, 241, 0.15)',
+        borderRadius: '16px',
+        padding: '20px 24px',
+        marginBottom: '24px',
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.12)',
+        position: 'relative',
+        overflow: 'hidden'
+      }}
+    >
+      <div 
+        style={{
+          position: 'absolute',
+          top: '-50%',
+          right: '-10%',
+          width: '200px',
+          height: '200px',
+          background: 'radial-gradient(circle, rgba(99, 102, 241, 0.1) 0%, rgba(0,0,0,0) 70%)',
+          pointerEvents: 'none'
+        }}
+      />
+      
+      <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ fontSize: '22px' }}>👋</span>
+          <h2 style={{ fontSize: '20px', fontWeight: 700, margin: 0, color: 'var(--text-primary)', letterSpacing: '-0.3px' }}>
+            {getGreeting()}, {name}!
+          </h2>
+        </div>
+        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '6px', marginBottom: 0 }}>
+          Welcome back to your dashboard.
+        </p>
+      </div>
+
+      <div style={{ textAlign: 'right' }}>
+        <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.8px' }}>
+          Today's Date
+        </div>
+        <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
+          {todayStr}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Dashboard(): JSX.Element {
   const { user } = useAuth();
   const role = user?.role || 'Guest';
@@ -63,6 +141,7 @@ export default function Dashboard(): JSX.Element {
 
 function MemberDashboard(): JSX.Element {
   const navigate = useNavigate();
+  const { user, updateUser } = useAuth();
   const [profile, setProfile] = useState<Member | null>(null);
   const [balance, setBalance] = useState<number>(0);
   const [pensionBalance, setPensionBalance] = useState<number>(0);
@@ -73,21 +152,35 @@ function MemberDashboard(): JSX.Element {
   const [error, setError] = useState<string>('');
 
   const [form, setForm] = useState({
+    name: user?.name || '',
+    email: user?.email || '',
+    phone: '',
+    idType: 'aadhar',
     nationalIdRef: '',
     dateOfBirth: '',
     gender: 'Male',
     employerId: '',
+    joiningDate: '',
     nomineeName: '',
     nomineeRelation: '',
     nomineeRelationOther: '',
     nomineeBankAccount: ''
   });
 
+  useEffect(() => {
+    if (user) {
+      setForm(f => ({ ...f, name: user.name, email: user.email }));
+    }
+  }, [user]);
+
   const loadProfile = async () => {
     try {
       setLoading(true);
       const me = await api.get('/api/members/me');
       setProfile(me.data);
+      if (me.data.membershipNumber !== user?.employeeId) {
+        updateUser({ employeeId: me.data.membershipNumber });
+      }
       const accRes = await api.get(`/api/members/${me.data.memberId}/fund-accounts`);
       if (accRes.data && accRes.data.length > 0) {
         setBalance(accRes.data[0].totalBalance || 0);
@@ -119,28 +212,47 @@ function MemberDashboard(): JSX.Element {
   const handleSelfEnroll = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!NATIONAL_ID_PATTERN.test(form.nationalIdRef.trim())) {
-      setError('Enter a valid 12-digit Aadhaar number or 10-character PAN (e.g. AAAPK1234C).');
+
+    const AADHAR_PATTERN = /^\d{12}$/;
+    const PAN_PATTERN = /^[A-Z]{5}\d{4}[A-Z]$/;
+    const pattern = form.idType === 'aadhar' ? AADHAR_PATTERN : PAN_PATTERN;
+    if (!pattern.test(form.nationalIdRef.trim())) {
+      setError(form.idType === 'aadhar' 
+        ? 'Aadhar must be exactly 12 digits.' 
+        : 'PAN must be 10 characters: 5 letters, 4 digits, 1 letter (e.g. AAAPK1234C).');
       return;
     }
+
+    const PHONE_PATTERN = /^\d{10}$/;
+    if (!PHONE_PATTERN.test(form.phone.trim())) {
+      setError('Phone number must be exactly 10 digits.');
+      return;
+    }
+
+    const BANK_ACCOUNT_PATTERN = /^\d{9,13}$/;
+    if (!BANK_ACCOUNT_PATTERN.test(form.nomineeBankAccount.trim())) {
+      setError('Nominee Bank Account must be a 9 to 13 digit number.');
+      return;
+    }
+
     setSaving(true);
     try {
-      const nomineeDetails = JSON.stringify({
-        name: form.nomineeName,
-        relation: form.nomineeRelation === 'Other' ? (form.nomineeRelationOther.trim() || 'Other') : form.nomineeRelation,
-        bankAccount: form.nomineeBankAccount,
-        percent: 100
-      });
+      const nomRelation = form.nomineeRelation === 'Other' ? (form.nomineeRelationOther.trim() || 'Other') : form.nomineeRelation;
       await api.post('/api/members/self-enroll', {
         nationalIdRef: form.nationalIdRef,
-        dateOfBirth: new Date(form.dateOfBirth).toISOString(),
+        dateOfBirth: `${form.dateOfBirth}T00:00:00.000Z`,
         gender: form.gender,
         employerId: form.employerId,
-        nomineeDetails
+        joiningDate: `${form.joiningDate}T00:00:00.000Z`,
+        nomineeName: form.nomineeName,
+        nomineeRelation: nomRelation,
+        nomineeBankAccount: form.nomineeBankAccount,
+        nomineePercent: 100,
+        phone: form.phone
       });
       await loadProfile(); // Reload to show pending state
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to submit profile.');
+      setError(err.response?.data?.error || err.response?.data?.message || 'Failed to submit profile.');
     } finally {
       setSaving(false);
     }
@@ -148,15 +260,17 @@ function MemberDashboard(): JSX.Element {
 
   if (loading) return <div className="page-body"><div className="spinner" style={{ marginTop: 40 }} /></div>;
 
-  const isPending = profile && profile.membershipNumber.startsWith('PENDING');
+  const isPending = profile && (profile.membershipNumber.startsWith('PENDING') || profile.status === 'Pending');
+  const isRejected = profile && (profile.membershipNumber.startsWith('REJECTED') || profile.status === 'Rejected');
 
-  if (profile && !isPending) {
+  if (profile && !isPending && !isRejected) {
     return (
       <div className="page-body">
+        <WelcomeBanner name={profile.name} role={user?.role || 'Member'} />
         <div className="page-header">
           <div className="page-header-left">
             <div className="page-title">My Pension Account</div>
-            <div className="page-desc">Welcome back, {profile.name}</div>
+            <div className="page-desc">Overview of your retirement savings and records</div>
           </div>
         </div>
         <div className="stats-grid">
@@ -182,6 +296,22 @@ function MemberDashboard(): JSX.Element {
           <h2 style={{ fontSize: 20, fontWeight: 600, color: 'var(--text)', marginBottom: 8 }}>Profile Submitted!</h2>
           <p style={{ fontSize: 15, color: 'var(--text-muted)', margin: '0 auto 24px', lineHeight: 1.5 }}>
             Your details have been successfully submitted to the Administrator for verification. You will receive your official Membership Number once approved.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isRejected) {
+    return (
+      <div className="page-body">
+        <div className="table-card" style={{ padding: 40, textAlign: 'center', maxWidth: 600, margin: '40px auto', border: '1px solid var(--danger-subtle)' }}>
+          <div style={{ width: 50, height: 50, background: 'var(--danger-subtle)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
+            <svg width="24" height="24" fill="none" stroke="var(--danger)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+          </div>
+          <h2 style={{ fontSize: 20, fontWeight: 600, color: 'var(--danger)', marginBottom: 8 }}>Profile Rejected</h2>
+          <p style={{ fontSize: 15, color: 'var(--text-muted)', margin: '0 auto 24px', lineHeight: 1.5 }}>
+            Your details have been rejected by the Administrator. Please contact the administrator or verify your credentials.
           </p>
         </div>
       </div>
@@ -229,34 +359,88 @@ function MemberDashboard(): JSX.Element {
           <form onSubmit={handleSelfEnroll}>
             {error && <div className="lp-error" style={{ marginBottom: 24, padding: 12, background: 'var(--danger-subtle)', color: 'var(--danger)', borderRadius: 'var(--radius-md)', fontSize: 13, fontWeight: 500 }}>{error}</div>}
             
-            <div className="form-group" style={{ marginBottom: 20 }}>
-              <label className="form-label">Employer / Company *</label>
-              <select className="form-input" value={form.employerId} onChange={e => setForm({ ...form, employerId: e.target.value })} required>
-                <option value="">Select your company...</option>
-                {employers.map(emp => <option key={emp.employerId} value={emp.employerId}>{emp.companyName}</option>)}
-              </select>
-            </div>
-
-            <div className="form-group" style={{ marginBottom: 20 }}>
-              <label className="form-label">National ID (Aadhaar / PAN) *</label>
-              <input className="form-input" maxLength={12} placeholder="e.g., AAAPK1234C or 12-digit Aadhaar" value={form.nationalIdRef} onChange={e => setForm({ ...form, nationalIdRef: e.target.value.slice(0, 12) })} required />
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>12-digit Aadhaar number or 10-character PAN.</div>
-            </div>
-
-            <div style={{ display: 'flex', gap: 20, marginBottom: 20 }}>
-              <div className="form-group" style={{ flex: 1 }}>
+            <div className="form-grid">
+              <div className="form-group" style={{ marginBottom: 16 }}>
+                <label className="form-label">Full Name *</label>
+                <input className="form-input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+              </div>
+              <div className="form-group" style={{ marginBottom: 16 }}>
+                <label className="form-label">Email Address *</label>
+                <input className="form-input" type="email" value={form.email} readOnly disabled style={{ opacity: 0.7, cursor: 'not-allowed' }} />
+              </div>
+              <div className="form-group" style={{ marginBottom: 16 }}>
                 <label className="form-label">Date of Birth *</label>
                 <input className="form-input" type="date" value={form.dateOfBirth} onChange={e => setForm({ ...form, dateOfBirth: e.target.value })} required />
               </div>
-              <div className="form-group" style={{ flex: 1 }}>
+              <div className="form-group" style={{ marginBottom: 16 }}>
                 <label className="form-label">Gender</label>
                 <select className="form-input" value={form.gender} onChange={e => setForm({ ...form, gender: e.target.value })}>
                   <option>Male</option><option>Female</option><option>Other</option>
                 </select>
               </div>
+              <div className="form-group" style={{ marginBottom: 16 }}>
+                <label className="form-label">Phone Number *</label>
+                <input
+                  className="form-input"
+                  type="tel"
+                  placeholder="e.g. 9876543210"
+                  maxLength={10}
+                  value={form.phone}
+                  onChange={e => setForm({ ...form, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+                  required
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: 16 }}>
+                <label className="form-label">National ID</label>
+                <div style={{ display: 'flex', gap: 24, marginTop: 8, marginBottom: 10 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                    <input
+                      type="radio"
+                      name="idType"
+                      checked={form.idType === 'aadhar'}
+                      onChange={() => setForm({ ...form, idType: 'aadhar', nationalIdRef: '' })}
+                    />
+                    <span>Aadhar</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                    <input
+                      type="radio"
+                      name="idType"
+                      checked={form.idType === 'pan'}
+                      onChange={() => setForm({ ...form, idType: 'pan', nationalIdRef: '' })}
+                    />
+                    <span>PAN</span>
+                  </label>
+                </div>
+                <input
+                  className="form-input"
+                  maxLength={form.idType === 'aadhar' ? 12 : 10}
+                  placeholder={form.idType === 'aadhar' ? 'Enter 12-digit Aadhar' : 'e.g. AAAPK1234C'}
+                  value={form.nationalIdRef}
+                  onChange={e => {
+                    const raw = e.target.value;
+                    const cleaned = form.idType === 'aadhar'
+                      ? raw.replace(/\D/g, '').slice(0, 12)
+                      : raw.toUpperCase().slice(0, 10);
+                    setForm({ ...form, nationalIdRef: cleaned });
+                  }}
+                  required
+                />
+              </div>
+              <div className="form-group" style={{ gridColumn: '1 / -1', marginBottom: 16 }}>
+                <label className="form-label">Employer *</label>
+                <select className="form-input" value={form.employerId} onChange={e => setForm({ ...form, employerId: e.target.value })} required>
+                  <option value="">Select your company...</option>
+                  {employers.map(emp => <option key={emp.employerId} value={emp.employerId}>{emp.companyName}</option>)}
+                </select>
+              </div>
+              <div className="form-group" style={{ marginBottom: 16 }}>
+                <label className="form-label">Joining Date *</label>
+                <input className="form-input" type="date" value={form.joiningDate} onChange={e => setForm({ ...form, joiningDate: e.target.value })} required />
+              </div>
             </div>
 
-            <div style={{ padding: 16, background: 'var(--bg)', border: '1px solid var(--card-border)', borderRadius: 10, marginBottom: 24 }}>
+            <div style={{ padding: 16, background: 'var(--bg)', border: '1px solid var(--card-border)', borderRadius: 10, marginBottom: 24, marginTop: 12 }}>
               <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 16 }}>Nominee &amp; Settlement Details *</div>
               
               <div className="form-group" style={{ marginBottom: 16 }}>
@@ -288,7 +472,14 @@ function MemberDashboard(): JSX.Element {
                 </div>
                 <div className="form-group">
                   <label className="form-label">Nominee Bank Account *</label>
-                  <input className="form-input" placeholder="e.g., SBI-0012345" value={form.nomineeBankAccount} onChange={e => setForm({ ...form, nomineeBankAccount: e.target.value })} required />
+                  <input
+                    className="form-input"
+                    placeholder="Enter 9 to 13 digit account number"
+                    maxLength={13}
+                    value={form.nomineeBankAccount}
+                    onChange={e => setForm({ ...form, nomineeBankAccount: e.target.value.replace(/\D/g, '').slice(0, 13) })}
+                    required
+                  />
                 </div>
               </div>
             </div>
@@ -306,6 +497,7 @@ function MemberDashboard(): JSX.Element {
 }
 
 function EmployerDashboard(): JSX.Element {
+  const { user } = useAuth();
   const [profile, setProfile] = useState<any>(null);
   const [remits, setRemits] = useState<ContributionRemittance[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
@@ -340,10 +532,11 @@ function EmployerDashboard(): JSX.Element {
 
   return (
     <div className="page-body">
+      <WelcomeBanner name={profile?.companyName || user?.name || 'Employer'} role={user?.role || 'Employer'} />
       <div className="page-header">
         <div className="page-header-left">
           <div className="page-title">Employer Portal</div>
-          <div className="page-desc">{profile?.companyName || 'Employer'} - Dashboard</div>
+          <div className="page-desc">Overview of enrolled members and contributions</div>
         </div>
       </div>
 
@@ -386,6 +579,7 @@ function EmployerDashboard(): JSX.Element {
 }
 
 function InvestmentDashboard(): JSX.Element {
+  const { user } = useAuth();
   const [portfolios, setPortfolios] = useState<Investment[]>([]);
   const [corpus, setCorpus] = useState<number>(0);
   useEffect(() => {
@@ -395,6 +589,7 @@ function InvestmentDashboard(): JSX.Element {
   const pieData = portfolios.map(p => ({ name: p.assetClass.replace(/([A-Z])/g, ' $1').trim(), value: p.currentValue || 0 }));
   return (
     <div className="page-body">
+      <WelcomeBanner name={user?.name || 'Investment Officer'} role={user?.role || 'InvestmentOfficer'} />
       <div className="page-header">
         <div className="page-header-left">
           <div className="page-title">Investment Portal</div>
@@ -424,6 +619,7 @@ function InvestmentDashboard(): JSX.Element {
 }
 
 function AdminDashboard(): JSX.Element {
+  const { user } = useAuth();
   const [stats, setStats] = useState({ members: 0, corpus: 0, claims: 0, remittances: 0 });
   const [portfolios, setPortfolios] = useState<Investment[]>([]);
   const [activity, setActivity] = useState<Claim[]>([]);
@@ -476,6 +672,7 @@ function AdminDashboard(): JSX.Element {
 
   return (
     <div className="page-body">
+      <WelcomeBanner name={user?.name || 'Administrator'} role={user?.role || 'Admin'} />
       <div className="page-header">
         <div className="page-header-left">
           <div className="page-title">Dashboard</div>

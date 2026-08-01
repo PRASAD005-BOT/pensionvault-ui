@@ -93,7 +93,7 @@ export default function Investments(): JSX.Element {
   const [allocEditMode, setAllocEditMode] = useState<boolean>(false);
   const [allocDraft, setAllocDraft] = useState<Record<string, string>>({});
 
-  const isInvestmentOfficer = user?.role === 'InvestmentOfficer' || user?.role === 'Admin' || user?.role === 'FundAdmin';
+  const isInvestmentOfficer = user?.role === 'InvestmentOfficer' || user?.role === 'Admin';
 
   const load = async () => {
     setLoading(true);

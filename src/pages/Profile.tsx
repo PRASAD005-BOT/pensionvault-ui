@@ -139,9 +139,9 @@ export default function Profile(): JSX.Element {
           }
         }
 
-        // Validation for Nominee Bank Account (Must be exactly 13 numeric digits)
-        if (form.nomineeBankAccount.length !== 13) {
-          setError('Nominee Bank Account must be exactly 13 numeric digits.');
+        // Validation for Nominee Bank Account (Must be 9 to 13 numeric digits)
+        if (form.nomineeBankAccount.length < 9 || form.nomineeBankAccount.length > 13) {
+          setError('Nominee Bank Account must be a 9 to 13 digit number.');
           setSaving(false);
           return;
         }

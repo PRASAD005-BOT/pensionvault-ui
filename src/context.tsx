@@ -7,9 +7,10 @@ interface AuthContextValue {
   user: User | null;
   login: (u: User) => void;
   logout: () => void;
+  updateUser: (fields: Partial<User>) => void;
 }
 
-const AuthContext = createContext<AuthContextValue>({ user: null, login: () => {}, logout: () => {} });
+const AuthContext = createContext<AuthContextValue>({ user: null, login: () => {}, logout: () => {}, updateUser: () => {} });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(() => {
@@ -28,7 +29,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   };
 
-  return <AuthContext.Provider value={{ user, login, logout }}>{children}</AuthContext.Provider>;
+  const updateUser = (fields: Partial<User>) => {
+    setUser(prev => {
+      if (!prev) return null;
+      const updated = { ...prev, ...fields };
+      localStorage.setItem('pv_user', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  return <AuthContext.Provider value={{ user, login, logout, updateUser }}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = (): AuthContextValue => useContext(AuthContext);
