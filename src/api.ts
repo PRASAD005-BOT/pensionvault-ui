@@ -9,6 +9,7 @@ declare module 'axios' {
 
 const api: AxiosInstance = axios.create({
   baseURL: process.env.REACT_APP_API_URL || 'http://localhost:7000',
+  withCredentials: true, // Enables browser to send and receive HttpOnly cookies across origins
 });
 
 api.interceptors.request.use(cfg => {

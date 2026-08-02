@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User } from './types';
+import api from './api';
 
 // ── Auth Context ──────────────────────────────────────────────────────────────
 
@@ -23,7 +24,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(u);
   };
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await api.post('/api/auth/logout');
+    } catch {}
     localStorage.removeItem('pv_token');
     localStorage.removeItem('pv_user');
     setUser(null);
