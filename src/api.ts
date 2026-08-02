@@ -1,4 +1,11 @@
-import axios, { AxiosInstance } from 'axios';
+import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
+
+// Extend AxiosRequestConfig so callers can opt out of the global error toast
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    _skipErrorToast?: boolean;
+  }
+}
 
 const api: AxiosInstance = axios.create({
   baseURL: process.env.REACT_APP_API_URL || 'http://localhost:7000',
@@ -69,10 +76,25 @@ api.interceptors.response.use(
       err.friendlyMessage = 'Cannot reach the server. It may still be starting up — please try again in a few seconds.';
     }
 
-    // Trigger error toast for request failures
-    const errorMsg = err.response?.data?.error || err.response?.data?.message || err.friendlyMessage || err.message || 'An error occurred.';
-    if (typeof window !== 'undefined' && (window as any).showToast) {
-      (window as any).showToast(errorMsg, 'error');
+    // Suppress toast for:
+    //  1. Requests that explicitly opted out via _skipErrorToast
+    //  2. Expected 404s on member profile-check endpoints (new members have no Member row yet)
+    const url = (err.config?.url || '').toLowerCase();
+    const status = err.response?.status;
+    const isExpected404 =
+      status === 404 &&
+      (url.includes('/members/me') ||
+       url.includes('/members/by-user/') ||
+       url.includes('/annuity/requests/my'));
+
+    const skipToast = err.config?._skipErrorToast || isExpected404;
+
+    if (!skipToast) {
+      // Trigger error toast for unexpected request failures
+      const errorMsg = err.response?.data?.error || err.response?.data?.message || err.friendlyMessage || err.message || 'An error occurred.';
+      if (typeof window !== 'undefined' && (window as any).showToast) {
+        (window as any).showToast(errorMsg, 'error');
+      }
     }
 
     return Promise.reject(err);

@@ -176,7 +176,9 @@ function MemberDashboard(): JSX.Element {
   const loadProfile = async () => {
     try {
       setLoading(true);
-      const me = await api.get('/api/members/me');
+      // A brand-new member who just self-registered has no Member row yet.
+      // GET /api/members/me returns 404 in that case — this is expected, not an error.
+      const me = await api.get('/api/members/me', { _skipErrorToast: true });
       setProfile(me.data);
       if (me.data.membershipNumber !== user?.employeeId) {
         updateUser({ employeeId: me.data.membershipNumber });
@@ -186,21 +188,30 @@ function MemberDashboard(): JSX.Element {
         setBalance(accRes.data[0].totalBalance || 0);
         setPensionBalance(accRes.data[0].pensionBalance || 0);
       }
-      try {
-        const annRes = await api.get('/api/annuity/requests/my');
-        const approved = (Array.isArray(annRes.data) ? annRes.data : [])
-          .filter((r: any) => r.status === 'Approved' || r.status === 1)
-          .sort((a: any, b: any) => new Date(b.reviewedAt || b.requestedAt).getTime() - new Date(a.reviewedAt || a.requestedAt).getTime())[0];
-        setAnnuityPurchaseValue(approved ? approved.pensionBalanceAtRequest : null);
-      } catch { setAnnuityPurchaseValue(null); }
-    } catch {
+
+      // Only fetch annuity data if the member profile is fully approved (not pending/rejected)
+      const isActiveMember = me.data.status === 'Active' &&
+        !me.data.membershipNumber?.startsWith('PENDING') &&
+        !me.data.membershipNumber?.startsWith('REJECTED');
+
+      if (isActiveMember) {
+        try {
+          const annRes = await api.get('/api/annuity/requests/my', { _skipErrorToast: true });
+          const approved = (Array.isArray(annRes.data) ? annRes.data : [])
+            .filter((r: any) => r.status === 'Approved' || r.status === 1)
+            .sort((a: any, b: any) => new Date(b.reviewedAt || b.requestedAt).getTime() - new Date(a.reviewedAt || a.requestedAt).getTime())[0];
+          setAnnuityPurchaseValue(approved ? approved.pensionBalanceAtRequest : null);
+        } catch { setAnnuityPurchaseValue(null); }
+      }
+    } catch (err: any) {
+      // 404 = no Member profile yet (new self-registered user) → show self-enroll form
       setProfile(null);
-      // Fetch employers for the form
+      // Fetch employers for the self-enroll form dropdown
       try {
-        const empRes = await api.get('/api/employers');
+        const empRes = await api.get('/api/employers', { _skipErrorToast: true });
         setEmployers(empRes.data);
-      } catch (err) {
-        console.error("Failed to load employers", err);
+      } catch (empErr) {
+        console.error("Failed to load employers", empErr);
       }
     } finally {
       setLoading(false);
