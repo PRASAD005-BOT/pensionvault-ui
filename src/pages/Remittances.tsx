@@ -578,7 +578,10 @@ export default function Remittances(): JSX.Element {
                   <label className="form-label">Member *</label>
                   <select className="form-input" value={form.memberId} onChange={e => setForm({ ...form, memberId: e.target.value })} required>
                     <option value="">Select member</option>
-                    {members.map(m => <option key={m.memberId} value={m.memberId}>{m.name}</option>)}
+                    {/* Only Active members may receive remittances — retired/resigned/other statuses are excluded. */}
+                    {members
+                      .filter(m => String(m.status ?? '').toLowerCase() === 'active')
+                      .map(m => <option key={m.memberId} value={m.memberId}>{m.name}</option>)}
                   </select>
                 </div>
 

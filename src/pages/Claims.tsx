@@ -75,6 +75,29 @@ type ManageMode = 'review' | 'disburse' | 'report';
 const errMsg = (err: any): string =>
   err?.response?.data?.error || err?.response?.data?.message || 'Something went wrong. Please try again.';
 
+const SUPERANNUATION_AGE = 58;
+
+// Mirrors the backend rule: a member may file a Retirement claim only once they are
+// already Retired, have reached superannuation age, or their retirement date has passed.
+// Returns true when member data is missing so the backend remains the final authority.
+const isRetirementEligible = (m?: Member): boolean => {
+  if (!m) return true;
+  if (String(m.status ?? '').toLowerCase() === 'retired') return true;
+
+  if (m.dateOfBirth) {
+    const dob = new Date(m.dateOfBirth);
+    const now = new Date();
+    let age = now.getFullYear() - dob.getFullYear();
+    const monthDiff = now.getMonth() - dob.getMonth();
+    if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < dob.getDate())) age--;
+    if (age >= SUPERANNUATION_AGE) return true;
+  }
+
+  if (m.dateOfRetirement && new Date(m.dateOfRetirement) <= new Date()) return true;
+
+  return false;
+};
+
 export default function Claims(): JSX.Element {
   const { user }             = useAuth();
   const isAdminOrFundAdmin   = user?.role === 'Admin' || user?.role === 'FundAdmin';
@@ -161,6 +184,10 @@ export default function Claims(): JSX.Element {
     const amount = parseFloat(form.eligibleAmount) || 0;
     if (amount <= 0) {
       setFormErr('The requested withdrawal amount must be strictly greater than zero.');
+      return;
+    }
+    if (form.claimType === 'Retirement' && !isRetirementEligible(members.find(m => m.memberId === form.memberId))) {
+      setFormErr(`This member is not yet eligible for a Retirement claim — superannuation age (${SUPERANNUATION_AGE}) or the retirement date has not been reached.`);
       return;
     }
     if (availableEpf != null && amount > availableEpf) {
